@@ -93,7 +93,12 @@ a { color: inherit; text-decoration: none; }
 }
 .nav a[aria-current] .icon { color: var(--accent); }
 .ride-return { margin-top: 14px; background: var(--accent); color: var(--accent-ink); }
-.conn { margin-top: auto; display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 0.82rem; color: var(--ink-3); }
+.donate { margin-top: auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; font-size: 0.82rem; color: var(--ink-3); text-decoration: none; }
+.donate .icon { width: 15px; height: 15px; }
+.donate:hover { color: var(--ink); background: rgb(232 236 244 / 0.05); }
+.donate:hover .icon { color: #e5677a; }
+.donate:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.conn { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 0.82rem; color: var(--ink-3); }
 .conn .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
 .conn.ok .dot { background: var(--ok); }
 main { overflow: auto; min-width: 0; outline: none; }

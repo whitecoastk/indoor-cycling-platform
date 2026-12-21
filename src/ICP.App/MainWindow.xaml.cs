@@ -57,6 +57,12 @@ public partial class MainWindow : Window
         core.Settings.IsZoomControlEnabled = false;
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.SetVirtualHostNameToFolderMapping("app.icp", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+        // Los enlaces externos (donaciones, actividad en Strava…) se abren en el navegador del sistema.
+        core.NewWindowRequested += (_, e) => { e.Handled = true; OpenExternal(e.Uri); };
+        core.NavigationStarting += (_, e) =>
+        {
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host != "app.icp") { e.Cancel = true; OpenExternal(e.Uri); }
+        };
 
         _service.Send += json => Dispatcher.InvokeAsync(() => core.PostWebMessageAsString(json));
         _service.HostCommand = HostCommand;
@@ -65,6 +71,14 @@ public partial class MainWindow : Window
         // --prueba abre directamente la prueba de rendimiento del mundo 3D (ciclista automático).
         bool bench = Environment.GetCommandLineArgs().Skip(1).Any(a => a is "--prueba" or "--benchmark");
         core.Navigate(bench ? "https://app.icp/index.html#/prueba/auto" : "https://app.icp/index.html");
+    }
+
+    /// <summary>Solo direcciones web: nunca archivos ni otros protocolos.</summary>
+    private static void OpenExternal(string uri)
+    {
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttps && u.Scheme != Uri.UriSchemeHttp)) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception) { }
     }
 
     private object? HostCommand(string type, JsonNode? payload)

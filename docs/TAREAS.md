@@ -186,4 +186,5 @@ Ver [03-riesgos-y-roadmap.md](03-riesgos-y-roadmap.md).
 - [x] Publicado en github.com/whitecoastk/indoor-cycling-platform con historia nueva de un solo commit, firmado con el correo privado de GitHub.
 - [x] Clave ANT+ dentro del exe publicado (`-p:EmbedAntKey=true` en `tools/publicar-app.cmd`, solo si existe `config/ant-network-key.txt`); la que guarde el usuario tiene prioridad. El código fuente nunca la contiene. Probado: el recurso y la clave están en el exe.
 - [x] Release v0.3.0 en GitHub: zip con el exe (con clave ANT+), la interfaz, LICENSE y NOTICE; sin `data-dir.txt` ni datos personales. Probado en una carpeta limpia fuera del repo: ANT+ disponible sin pegar clave.
+- [x] Donaciones: PayPal en `.github/FUNDING.yml` (botón «Sponsor»), insignia en el README y enlace «Apoyar el proyecto» en la barra lateral de la app (7 idiomas). Los enlaces externos se abren en el navegador del sistema, solo http/https. Versión 0.3.1.
 

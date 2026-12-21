@@ -24,6 +24,9 @@ import { renderConnections } from './views/connections';
 import { renderBench } from './views/bench';
 import type { SyncState } from './types';
 
+/** Donaciones voluntarias: no desbloquean nada. */
+const DONATE_URL = 'https://www.paypal.me/kriss839';
+
 export type Cleanup = (() => void) | void;
 type View = (root: HTMLElement, arg?: string) => Cleanup;
 
@@ -61,6 +64,7 @@ app.innerHTML = `
       </a>
       <div class="nav">${NAV.map((n) => `<a href="#/${n.route}" data-route="${n.route}">${icon(n.icon)}<span>${n.label}</span></a>`).join('')}</div>
       <a class="ride-return" href="#/ride" hidden>${icon('play')}<span>${t('Volver a la actividad')}</span></a>
+      <a class="donate" href="${DONATE_URL}" target="_blank" rel="noopener" title="${t('Donar por PayPal (se abre en el navegador)')}">${icon('heart')}<span>${t('Apoyar el proyecto')}</span></a>
       <div class="conn" id="conn"><span class="dot"></span><span>${t('Conectando…')}</span></div>
     </nav>
     <main id="main" tabindex="-1"></main>
