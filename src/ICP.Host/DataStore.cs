@@ -151,8 +151,14 @@ public sealed class DataStore
     public const string AntKeyFileName = "ant-network-key.txt";
 
     /// <summary>
-    /// Clave de red ANT+ (8 bytes). Se busca en la carpeta de datos y, si se ejecuta desde el
-    /// repositorio, en config/. Nunca va en el repositorio ni en el perfil.
+    /// Clave incluida en el exe al publicarlo (tools/publicar-app.cmd con config/ant-network-key.txt).
+    /// Solo se usa si el usuario no guardó la suya. El código fuente nunca la contiene.
+    /// </summary>
+    public byte[]? BuiltInAntKey { get; set; }
+
+    /// <summary>
+    /// Clave de red ANT+ (8 bytes). Se busca en la carpeta de datos, si se ejecuta desde el
+    /// repositorio en config/, y por último la incluida en el exe. Nunca va en el repositorio ni en el perfil.
     /// </summary>
     public byte[]? LoadAntKey()
     {
@@ -161,7 +167,7 @@ public sealed class DataStore
             if (File.Exists(Path.Combine(dir.FullName, "ICP.slnx"))) { candidates.Add(Path.Combine(dir.FullName, "config", AntKeyFileName)); break; }
         foreach (var path in candidates)
             if (File.Exists(path) && ParseAntKey(File.ReadAllText(path)) is { } key) return key;
-        return null;
+        return BuiltInAntKey is { Length: 8 } builtIn ? builtIn : null;
     }
 
     public bool HasAntKey => LoadAntKey() is not null;

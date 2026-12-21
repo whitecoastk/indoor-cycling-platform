@@ -20,4 +20,12 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <!--
+    Clave de red ANT+ dentro del exe publicado: solo con -p:EmbedAntKey=true (tools\publicar-app.cmd)
+    y si existe config\ant-network-key.txt, que git ignora. El repositorio nunca la contiene.
+  -->
+  <ItemGroup Condition="'$(EmbedAntKey)' == 'true' And Exists('$(MSBuildThisFileDirectory)..\..\config\ant-network-key.txt')">
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\config\ant-network-key.txt" LogicalName="ICP.AntNetworkKey" />
+  </ItemGroup>
+
 </Project>

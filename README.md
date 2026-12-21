@@ -72,10 +72,14 @@ and training never depends on the graphics (press **M** to hide them).
 Any trainer that speaks ANT+ FE-C should work. Trainers that only support BLE
 FTMS aren't supported yet. See [docs/04-verificacion-hardware.md](docs/04-verificacion-hardware.md).
 
-## You need your own ANT+ network key
+## The ANT+ network key
 
-The ANT+ network key is licensed by ANT Wireless (Garmin) and **can't be
-included** in this project. To use ANT+ devices:
+The ANT+ network key is licensed by ANT Wireless (Garmin). Its terms don't allow
+publishing it in source code, so **this repository never contains it**.
+
+- **Release downloads** (the `.exe` on the Releases page) already include the key,
+  so ANT+ works out of the box.
+- **If you build from source**, you need your own key. To get it:
 
 1. Create a free account at [thisisant.com](https://www.thisisant.com) and
    register as an **ANT+ Adopter**, which means accepting the ANT+ Adopter agreement.
@@ -84,8 +88,11 @@ included** in this project. To use ANT+ devices:
    field. It's saved only in your data folder.
 
 Developers can put it in `config/ant-network-key.txt` instead. Git ignores that
-file. The format is `0123456789ABCDEF` (that example is a dummy). Without a key,
-the app still works with Bluetooth sensors and the simulated rig.
+file. The format is `0123456789ABCDEF` (that example is a dummy). If that file
+exists, `tools\publicar-app.cmd` builds the key into the `.exe`; whoever
+distributes that `.exe` must be an ANT+ Adopter. A key saved in the app always
+takes priority over the built-in one. Without a key, the app still works with
+Bluetooth sensors and the simulated rig.
 
 ## Download
 

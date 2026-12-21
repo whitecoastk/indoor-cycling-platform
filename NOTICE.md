@@ -57,11 +57,13 @@ The app can import `.zwo` workout files that the user already has. ZWO is a plai
 XML format documented by the community; the importer is this project's own code.
 No third-party workouts are included in this repository or in the app.
 
-## Not included: the ANT+ network key
+## The ANT+ network key is not in the source code
 
-The ANT+ network key is licensed by Garmin Canada (ANT Wireless) and must not be
-published. This repository never contains it. Each user obtains their own key by
-registering as an ANT+ Adopter and enters it in the app (see the README).
+The ANT+ network key is licensed by Garmin Canada (ANT Wireless), and its terms
+prohibit redistributing source code that contains it. This repository never
+contains it. The official release `.exe` is built with the key included by the
+maintainer, who is an ANT+ Adopter. If you build the app yourself, obtain your own
+key by registering as an ANT+ Adopter and enter it in the app (see the README).
 
 ## Trademarks
 

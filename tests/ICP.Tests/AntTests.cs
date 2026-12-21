@@ -178,6 +178,19 @@ public class AntTests
     }
 
     [Fact]
+    public void Clave_LaDelExeSoloSeUsaSiElUsuarioNoGuardoLaSuya()
+    {
+        var (store, _) = NewStore();
+        Assert.False(store.HasAntKey);
+
+        store.BuiltInAntKey = DataStore.ParseAntKey("0123456789ABCDEF");
+        Assert.Equal(Convert.FromHexString("0123456789ABCDEF"), store.LoadAntKey());
+
+        store.SaveAntKey("0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08");
+        Assert.Equal(Key, store.LoadAntKey());
+    }
+
+    [Fact]
     public async Task SinLlave_LoDiceYLaEncuentraAlEnchufarla()
     {
         var usb = new FakeAntUsb();

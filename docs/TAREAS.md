@@ -183,5 +183,7 @@ Ver [03-riesgos-y-roadmap.md](03-riesgos-y-roadmap.md).
 - [x] `tools/revisar-publicacion.ps1`: clave ANT+, datos personales, contenido de otras apps y archivos grandes.
 - [x] `docs/PUBLICAR.md`: qué historia subir, quién firma, cómo subir y qué se cuida con Zwift/ZWO, ANT+, FIT y OSM.
 - [x] `docs/01-investigacion.md` en versión pública; números de serie y direcciones de tus aparatos cambiados por ficticios en pruebas y documentos; nombres de prueba neutros.
-- [ ] Decidir: historia nueva o reescrita, y nombre y correo de autor.
+- [x] Publicado en github.com/whitecoastk/indoor-cycling-platform con historia nueva de un solo commit, firmado con el correo privado de GitHub.
+- [x] Clave ANT+ dentro del exe publicado (`-p:EmbedAntKey=true` en `tools/publicar-app.cmd`, solo si existe `config/ant-network-key.txt`); la que guarde el usuario tiene prioridad. El código fuente nunca la contiene. Probado: el recurso y la clave están en el exe.
+- [ ] Subir el exe a *Releases* (quien lo distribuye debe haber aceptado el acuerdo ANT+ Adopter).
 

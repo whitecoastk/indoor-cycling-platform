@@ -82,8 +82,11 @@ git push -u origin publico:main
 
 ## Otras licencias a tener presentes
 
-- **ANT+:** la clave de red no se publica nunca; cada usuario consigue la suya. No
-  se usa el logotipo de ANT+ (pide certificación).
+- **ANT+:** la clave de red nunca va en el código ni en el repositorio: la licencia de
+  Garmin prohíbe redistribuir código fuente que la contenga. Sí va dentro del exe
+  que se sube a *Releases* (`tools\publicar-app.cmd` la incluye si existe
+  `config/ant-network-key.txt`); quien lo distribuye debe haber aceptado el acuerdo
+  ANT+ Adopter. No se usa el logotipo de ANT+ (pide certificación).
 - **FIT SDK de Garmin:** se descarga al compilar y tiene su propia licencia (ver la
   excepción en `NOTICE.md`).
 - **OpenStreetMap:** los datos los descarga cada usuario y se muestran con su

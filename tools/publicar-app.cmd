@@ -11,7 +11,9 @@ node node_modules\vite\bin\vite.js build || goto :error
 popd
 
 echo [2/3] Publicando la app (Release, win-x64)...
-"C:\Program Files\dotnet\dotnet.exe" publish src\ICP.App -c Release -r win-x64 --self-contained true ^
+rem Con config\ant-network-key.txt la clave ANT+ va dentro del exe (exige haber aceptado el acuerdo ANT+ Adopter).
+if exist config\ant-network-key.txt (echo     La clave ANT+ va incluida en el exe.) else (echo     Sin config\ant-network-key.txt: cada usuario pondra su clave en Dispositivos.)
+"C:\Program Files\dotnet\dotnet.exe" publish src\ICP.App -c Release -r win-x64 --self-contained true -p:EmbedAntKey=true ^
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none ^
   -o publicado\ICP || goto :error
 

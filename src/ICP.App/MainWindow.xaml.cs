@@ -12,7 +12,16 @@ namespace ICP.App;
 /// </summary>
 public partial class MainWindow : Window
 {
-    private readonly AppService _service = AppService.ForThisPc(new DataStore(), new ICP.Devices.Ble.WinRt.WinRtRadio());
+    private readonly AppService _service = AppService.ForThisPc(NewStore(), new ICP.Devices.Ble.WinRt.WinRtRadio());
+
+    /// <summary>Datos del PC, con la clave ANT+ incluida en el exe si se publicó con ella.</summary>
+    private static DataStore NewStore()
+    {
+        var store = new DataStore();
+        using var res = typeof(MainWindow).Assembly.GetManifestResourceStream("ICP.AntNetworkKey");
+        if (res is not null) store.BuiltInAntKey = DataStore.ParseAntKey(new StreamReader(res).ReadToEnd());
+        return store;
+    }
     private WindowState _restoreState;
     private WindowStyle _restoreStyle;
 
