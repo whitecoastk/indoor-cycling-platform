@@ -192,7 +192,11 @@ and bug reports with a FIT file attached are especially useful.
 ## Support the project
 
 The app is free and will stay free. If it saves you a subscription, a donation
-helps pay for code signing and test hardware (link coming soon).
+helps pay for code signing and test hardware.
+
+[![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070ba?logo=paypal&logoColor=white)](https://www.paypal.me/kriss839)
+
+Donations are voluntary and don't unlock anything: every feature is the same for everyone.
 
 ## License
 
