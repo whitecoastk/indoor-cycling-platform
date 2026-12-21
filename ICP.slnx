@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ICP.App/ICP.App.csproj" />
+    <Project Path="src/ICP.Console/ICP.Console.csproj" />
+    <Project Path="src/ICP.Core/ICP.Core.csproj" />
+    <Project Path="src/ICP.Devices.Ant/ICP.Devices.Ant.csproj" />
+    <Project Path="src/ICP.Devices.Ble/ICP.Devices.Ble.csproj" />
+    <Project Path="src/ICP.Devices.Simulated/ICP.Devices.Simulated.csproj" />
+    <Project Path="src/ICP.Fit/ICP.Fit.csproj" />
+    <Project Path="src/ICP.Host/ICP.Host.csproj" />
+    <Project Path="src/ICP.Protocols/ICP.Protocols.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ICP.Tests/ICP.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,89 @@
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Windows;
+using ICP.Host;
+using Microsoft.Web.WebView2.Core;
+
+namespace ICP.App;
+
+/// <summary>
+/// Ventana principal: aloja la interfaz (ui\dist) en WebView2 y la conecta con
+/// <see cref="AppService"/> mediante mensajes JSON (postMessage).
+/// </summary>
+public partial class MainWindow : Window
+{
+    private readonly AppService _service = AppService.ForThisPc(new DataStore(), new ICP.Devices.Ble.WinRt.WinRtRadio());
+    private WindowState _restoreState;
+    private WindowStyle _restoreStyle;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Loaded += async (_, _) => await InitAsync();
+        Closing += async (_, _) => await _service.DisposeAsync();
+    }
+
+    private async Task InitAsync()
+    {
+        string ui = DevServer.FindUiDir();
+        if (!File.Exists(Path.Combine(ui, "index.html")))
+        {
+            ShowFallback($"No se encuentra la interfaz compilada en {ui}. Ejecuta «npm run build» en la carpeta ui.");
+            return;
+        }
+        try
+        {
+            string userData = Path.Combine(DataStore.ResolveRoot(), "webview2");
+            var env = await CoreWebView2Environment.CreateAsync(null, userData);
+            await Web.EnsureCoreWebView2Async(env);
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            ShowFallback("Falta el componente Microsoft Edge WebView2 Runtime. Instálalo desde https://go.microsoft.com/fwlink/p/?LinkId=2124703 y vuelve a abrir la aplicación.");
+            return;
+        }
+
+        var core = Web.CoreWebView2;
+        core.Settings.AreDevToolsEnabled = true;
+        core.Settings.IsZoomControlEnabled = false;
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.SetVirtualHostNameToFolderMapping("app.icp", ui, CoreWebView2HostResourceAccessKind.DenyCors);
+
+        _service.Send += json => Dispatcher.InvokeAsync(() => core.PostWebMessageAsString(json));
+        _service.HostCommand = HostCommand;
+        core.WebMessageReceived += async (_, e) => await _service.HandleAsync(e.TryGetWebMessageAsString());
+        await _service.StartAsync();
+        // --prueba abre directamente la prueba de rendimiento del mundo 3D (ciclista automático).
+        bool bench = Environment.GetCommandLineArgs().Skip(1).Any(a => a is "--prueba" or "--benchmark");
+        core.Navigate(bench ? "https://app.icp/index.html#/prueba/auto" : "https://app.icp/index.html");
+    }
+
+    private object? HostCommand(string type, JsonNode? payload)
+    {
+        if (type != "app.fullscreen") return null;
+        bool on = payload?["on"]?.GetValue<bool>() ?? WindowStyle != WindowStyle.None;
+        Dispatcher.Invoke(() =>
+        {
+            if (on && WindowStyle != WindowStyle.None)
+            {
+                _restoreState = WindowState; _restoreStyle = WindowStyle;
+                WindowStyle = WindowStyle.None;
+                WindowState = WindowState.Normal;
+                WindowState = WindowState.Maximized;
+            }
+            else if (!on && WindowStyle == WindowStyle.None)
+            {
+                WindowStyle = _restoreStyle;
+                WindowState = _restoreState;
+            }
+        });
+        return new { fullscreen = on };
+    }
+
+    private void ShowFallback(string text)
+    {
+        Web.Visibility = Visibility.Collapsed;
+        Fallback.Text = text;
+        Fallback.Visibility = Visibility.Visible;
+    }
+}

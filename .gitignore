@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+bin/
+obj/
+node_modules/
+dist/
+data/
+*.fit
+config/ant-network-key.txt
+publicado/
+# *.fit también tapaba la carpeta del proyecto ICP.Fit (Windows no distingue mayúsculas)
+!src/ICP.Fit/

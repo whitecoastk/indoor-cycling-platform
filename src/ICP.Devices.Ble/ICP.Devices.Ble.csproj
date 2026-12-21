@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ICP.Core\ICP.Core.csproj" />
+    <ProjectReference Include="..\ICP.Protocols\ICP.Protocols.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!-- Windows 10 2004 o posterior: API WinRT Windows.Devices.Bluetooth. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ICP.Tests" />
+  </ItemGroup>
+
+</Project>
