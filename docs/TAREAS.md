@@ -185,5 +185,5 @@ Ver [03-riesgos-y-roadmap.md](03-riesgos-y-roadmap.md).
 - [x] `docs/01-investigacion.md` en versión pública; números de serie y direcciones de tus aparatos cambiados por ficticios en pruebas y documentos; nombres de prueba neutros.
 - [x] Publicado en github.com/whitecoastk/indoor-cycling-platform con historia nueva de un solo commit, firmado con el correo privado de GitHub.
 - [x] Clave ANT+ dentro del exe publicado (`-p:EmbedAntKey=true` en `tools/publicar-app.cmd`, solo si existe `config/ant-network-key.txt`); la que guarde el usuario tiene prioridad. El código fuente nunca la contiene. Probado: el recurso y la clave están en el exe.
-- [ ] Subir el exe a *Releases* (quien lo distribuye debe haber aceptado el acuerdo ANT+ Adopter).
+- [x] Release v0.3.0 en GitHub: zip con el exe (con clave ANT+), la interfaz, LICENSE y NOTICE; sin `data-dir.txt` ni datos personales. Probado en una carpeta limpia fuera del repo: ANT+ disponible sin pegar clave.
 

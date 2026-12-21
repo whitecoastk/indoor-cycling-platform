@@ -96,8 +96,10 @@ Bluetooth sensors and the simulated rig.
 
 ## Download
 
-Releases will be published on the Releases page. Until then, build it yourself
-(see below). You need Windows 10 (version 2004) or Windows 11, x64, with the
+Download the latest `.zip` from the
+[Releases page](https://github.com/whitecoastk/indoor-cycling-platform/releases),
+unzip it anywhere and run `IndoorCyclingPlatform.exe`. You can also build it
+yourself (see below). You need Windows 10 (version 2004) or Windows 11, x64, with the
 [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/),
 which Windows 11 already includes.
 
