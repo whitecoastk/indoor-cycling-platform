@@ -188,7 +188,7 @@ public sealed class StravaClient(HttpClient http)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, $"{Web}/oauth/deauthorize");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
-        try { using var _ = await http.SendAsync(req, ct); } catch (HttpRequestException) { }
+        try { using var _ = await http.SendAsync(req, ct); } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { } // sin conexión: se olvida aquí igual
     }
 
     private async Task<HttpResponseMessage> Send(HttpRequestMessage r, CancellationToken ct)

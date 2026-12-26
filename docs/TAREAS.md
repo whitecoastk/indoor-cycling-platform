@@ -188,3 +188,82 @@ Ver [03-riesgos-y-roadmap.md](03-riesgos-y-roadmap.md).
 - [x] Release v0.3.0 en GitHub: zip con el exe (con clave ANT+), la interfaz, LICENSE y NOTICE; sin `data-dir.txt` ni datos personales. Probado en una carpeta limpia fuera del repo: ANT+ disponible sin pegar clave.
 - [x] Donaciones: PayPal en `.github/FUNDING.yml` (botón «Sponsor»), insignia en el README y enlace «Apoyar el proyecto» en la barra lateral de la app (7 idiomas). Los enlaces externos se abren en el navegador del sistema, solo http/https. Versión 0.3.1.
 
+
+### Gráficos semirrealistas · Bosque del Lago (26 dic 2026)
+- [x] Mapa nuevo de 6,8 km, ondulado (40 m de desnivel): aldea de casas de madera en la salida, puente de tablas sobre el lago a los 430 m y otro grupo de casas a media vuelta. Diseño propio.
+- [x] Luz cálida baja con sombras de más alcance, oclusión ambiental, neblina iluminada y rayos de sol; suelo, asfalto, corteza, tejas y madera con relieve (texturas CC0 de Poly Haven).
+- [x] Árboles con hojas, helechos, arbustos, flores, rocas, juncos, nenúfares y pasto que se mueve con el viento.
+- [x] Ciclista y bici con más detalle en todos los mapas (sigue siendo de bloques).
+- [x] Perfil → Gráficos: Alta o Ligera. En Ligera se ve el estilo de bloques, con el mismo lago y puente.
+- [x] Tope de 60 fps en todos los mapas (la prueba de rendimiento mide sin tope).
+- [x] Medido en la app (RX 7800 XT, 1424×821, sin tope): 118 fps de media, 62 en el 1 % más lento, peor fotograma 16,6 ms y ninguno largo. Santuario sigue en 129 (lo que da la pantalla, 125 Hz).
+- [x] El usuario lo probó y pidió seguir con Santuario.
+
+### Gráficos semirrealistas · Santuario y rutas de ciudad importadas (26 dic 2026)
+- [x] Edificios de OpenStreetMap con fachada genérica (planta y altura reales; colores, puertas y rótulos inventados), banquetas, postes con cables, farolas, jacarandas y autos.
+- [x] Parques, bosque y agua de OpenStreetMap con el pasto y los árboles del Bosque del Lago; en la sierra, más abetos cuanto más alto y laderas con más relieve.
+- [x] Las pasadas repetidas por una misma calle se dibujan como una sola (la distancia y la pendiente no cambian).
+- [x] El mapa se crea por trozos alrededor del ciclista: los 72 km cargan en ~1 s y la memoria no crece al avanzar.
+- [x] Medido en la app (RX 7800 XT, 1424×821, sin tope, primeros 250 m de ciudad): 123 fps de media, 62 en el 1 % más lento, peor fotograma 16,2 ms y ninguno largo. Bosque del Lago: 113 de media y peor fotograma 23,5 ms (antes 118 y 16,6), porque ahora siembra las plantas sobre la marcha.
+- [x] El usuario lo probó («todo se ve bien») y pidió seguir con los demás mapas.
+- [ ] Barandales en las curvas de montaña (opcional).
+
+### Gráficos semirrealistas · los demás mapas (26 dic 2026)
+- [x] Vuelta a la isla y Costa llana: playa y mar con espuma y color según la profundidad, palmeras, faro, y más abetos cuanto más alto.
+- [x] Barrio Las Acacias: casas con jardín, garaje, cerca o seto, autos en las entradas, banquetas, árboles, postes con cables y tanque de agua.
+- [x] Bosque de los Pinos: pinar con cabañas, ciervos y setas (también en el Bosque del Lago).
+- [x] Desierto Rojo: arena con ondas, mesetas y agujas de roca, saguaros, nopales, agaves y oasis.
+- [x] Selva Esmeralda: camino de tierra con rodadas, árboles con lianas, plataneros, palmas, ruinas y pirámide en la cima.
+- [x] Las rutas importadas toman el aspecto de su tema, con o sin edificios de OpenStreetMap.
+- [x] La calidad Ligera no cambia: comparada píxel a píxel con la versión anterior en diez vistas de los siete mapas y Santuario, 0 % de diferencia.
+- [x] La prueba de rendimiento recorre todos los mapas (12 s cada uno; antes, 25 s en cuatro).
+- [x] Medido en la app (RX 7800 XT, 1424×821, sin tope): de 142 a 164 fps de media en todos salvo la selva (89); el fotograma más lento, 24,7 ms. Segunda pasada con un juego ocupando el 72 % de la gráfica: de 75 a 138 fps.
+- [ ] Repetir la medición de la selva sin otro juego abierto: no se sabe si los 89 fps son del mapa o del juego.
+- [x] El usuario los probó («se ven bien»).
+
+### Gráficos semirrealistas · pendiente
+- [x] La primera vez que se abre, la app pregunta el tipo de calidad: Modo rendimiento o Modo realista (antes, Ligera y Alta). Se cambia en Perfil → Gráficos.
+- [ ] Medir los dos modos en un equipo modesto.
+
+### Android y iOS (26 dic 2026)
+- [x] Comparadas las alternativas y elegida .NET MAUI con la misma interfaz (`docs/02-arquitectura.md`, apartado 11).
+- [x] El núcleo compila sin Windows (`net10.0`).
+- [x] Interfaz para celular y tablet, en vertical y en horizontal. Revisada en el navegador a 360×640, 390×844, 844×390, 768×1024, 820×1180, 1024×768 y 1180×820; falta verla en un aparato real.
+- [x] Arreglado: en paseo libre, al empezar no salía «Seguir la ruta» y los botones de pendiente se veían aunque mandara el mapa (también en PC).
+- [x] Arreglado: los cuadritos de color de las zonas en Perfil salían enormes (también en PC).
+- [x] Proyecto Android (`src/ICP.Mobile`, `tools\publicar-android.cmd`): ventana con la interfaz, puente, Bluetooth, permisos, claves cifradas, pantalla encendida y pantalla completa.
+- [x] Probado en un celular virtual (Android 16): permiso de Bluetooth y búsqueda sin aparatos, actividad simulada con mapa 3D, giro de la pantalla, «Atrás», importar y borrar un GPX, «Compartir FIT», enlaces externos, y cerrar la app a la fuerza a media actividad (se recuperó hasta el último minuto).
+- [x] Al empezar, los datos salen al instante y el mapa 3D después (en el celular virtual el inicio se quedaba congelado más de 7 s). Construir el mapa tarda la mitad (1.3 → 0.6 s en el PC): las piezas de los ciclistas se calculan una sola vez.
+- [x] Celular vertical: el mapa ocupa menos alto para que los datos no tapen al ciclista.
+- [x] Probada en el celular del usuario (26 dic 2026): el X2 Max y la banda se conectan por Bluetooth.
+- [ ] Probar en el celular el P515 por Bluetooth.
+- [x] ANT+ en el celular, además de Bluetooth, con la biblioteca oficial de ANT+ (`docs/05-modulos.md`).
+- [ ] Probar el ANT+ del celular con el X2 Max, el P515 y la banda: en el emulador no hay radio ANT+.
+- [ ] Medir los fps del Modo rendimiento en celular y tablet.
+- [x] Textos que dicen «este PC» o «tu usuario de Windows», adaptados en el celular.
+- [ ] Actividad con la app en segundo plano (servicio de Android con aviso fijo). Hoy sigue contando al minimizarla (probado 40 s), pero Android puede pararla sin avisar.
+- [ ] Proyecto iOS: necesita una Mac con Xcode (o compilar en GitHub Actions) y un iPhone o iPad.
+- [x] En el resumen, «vuelta/vueltas» sale en el idioma elegido, igual que los avisos durante la actividad.
+
+### HUD despejado y mapa sin saltos (26 dic 2026)
+- [x] Con el mapa 3D, los datos van a los bordes y el centro queda libre: en 1920×1080 y tamaño portátil tapan el 8 % de la pantalla.
+- [x] Pausar, Vuelta, Terminar, los iconos, la liebre, los datos secundarios y el cursor se ocultan a los 3 s sin mover el mouse ni tocar.
+- [x] Árboles, plantas, pasto y sombras llegan más lejos y entran poco a poco. Con una RX 7800 XT a 1920×1080, sin tope: Santuario 106 → 108 y 156 → 132 fps, lago 224 → 191 y 172 → 147, selva 111 → 99, desierto 204 → 184.
+- [x] Al salir de la actividad se quita la pantalla completa (antes la app se quedaba así, sin poder moverla).
+- [x] El crédito de OpenStreetMap ya no queda tapado por los botones en vertical.
+- [ ] Medir el Modo realista en una laptop con gráfica dedicada: ahora pide hasta un 15 % más.
+
+### Revisión del código (26 dic 2026)
+- [x] La actividad en curso se guarda cada minuto y se recupera si la app muere; cerrar la ventana a medias también la guarda, y si guardar falla se puede reintentar. Probado matando el proceso a los 300 s: se recuperó entera.
+- [x] Un error inesperado ya no cierra la app: se avisa y la grabación sigue.
+- [x] Un entrenamiento hecho a mano con errores ya no deja la app sin cargar; sale en la lista de errores.
+- [x] Un archivo de datos dañado se aparta (`….dañado-fecha`) en vez de sobrescribirse.
+- [x] Lecturas y escrituras simultáneas desde varios sensores, sin choques entre hilos.
+- [x] Un clic en «Subir» manda una sola subida (antes, una por cada visita al historial).
+- [x] Salir de la pantalla de actividad quita el rebufo (antes se quedaba activo y daba velocidad de más).
+- [x] Las subidas siguen aunque una falle, y reintentar a mano empieza la cuenta de nuevo.
+- [x] El servidor de desarrollo solo acepta páginas locales.
+- [x] Lógica de órdenes FE-C compartida entre ANT+ y Bluetooth; código sin uso retirado.
+- [ ] Decidir: si el potenciómetro guardado no está conectado, ¿usar la potencia del rodillo? Hoy la actividad queda sin potencia.
+- [ ] El editor pierde los cambios sin guardar al salir por el menú.
+- [ ] Los errores que manda el núcleo (p. ej. «Ninguno de tus dispositivos está conectado…»), los de cada dispositivo y los nombres de los colores salen siempre en español.

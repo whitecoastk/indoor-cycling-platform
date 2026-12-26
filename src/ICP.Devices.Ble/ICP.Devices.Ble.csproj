@@ -6,11 +6,15 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <!-- Windows 10 2004 o posterior: API WinRT Windows.Devices.Bluetooth. -->
-    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <!-- Windows 10 2004 o posterior: API WinRT Windows.Devices.Bluetooth. net10.0 (Android y iOS): sin la radio de Windows. -->
+    <TargetFrameworks>net10.0;net10.0-windows10.0.19041.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetPlatformIdentifier)' != 'windows'">
+    <Compile Remove="WinRt/**" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="ICP.Tests" />

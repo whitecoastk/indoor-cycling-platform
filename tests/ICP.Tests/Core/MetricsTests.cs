@@ -22,7 +22,6 @@ public class MetricsTests
         Assert.Equal(1.0, s.IntensityFactor!.Value, 6);
         Assert.Equal(100, s.Tss!.Value, 3);
         Assert.Equal(900, s.WorkKj, 6);
-        Assert.Equal(100, s.PercentFtp!.Value, 6);
     }
 
     [Fact]
@@ -56,13 +55,16 @@ public class MetricsTests
     }
 
     [Fact]
-    public void ZonasDeFrecuenciaCardiaca()
+    public void PotenciometroPerdido_NoSeQuedaConLosUltimosVatios()
+        => Assert.Null(Run(new double?[] { 200, 200, 200, null }).Snapshot().Power3s);
+
+    [Fact]
+    public void FrecuenciaCardiaca_MediaYMaxima()
     {
-        var m = new MetricsEngine(250, [120, 140, 999]);
+        var m = new MetricsEngine(250);
         foreach (var hr in new double?[] { 110, 130, 130, 150, null })
             m.AddSecond(new SecondInput(200, 90, hr, 8, 0));
         var s = m.Snapshot();
-        Assert.Equal(new[] { 1, 2, 1 }, s.SecondsInHrZone);
         Assert.Equal(150, s.MaxHeartRate);
         Assert.Equal(130, s.AvgHeartRate!.Value, 6);
     }

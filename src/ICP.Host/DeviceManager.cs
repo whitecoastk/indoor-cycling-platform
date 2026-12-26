@@ -21,14 +21,14 @@ public sealed class DeviceManager : IAsyncDisposable
 {
     private readonly DataStore _store;
     private readonly IBleRadio? _radio;
-    private readonly AntRadio? _ant;
-    private readonly List<SavedDevice> _saved;
+    private readonly IAntRadio? _ant;
+    private volatile IReadOnlyList<SavedDevice> _saved; // se sustituye entera: la recorren otros hilos
     private readonly ConcurrentDictionary<ulong, (string? Name, HashSet<Guid> Services, short Rssi)> _found = new();
     private readonly ConcurrentDictionary<string, ISensor> _sensors = new();
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Metric, (double Value, DateTimeOffset At)>> _live = new();
     private CancellationTokenSource? _scanStop;
 
-    public DeviceManager(DataStore store, IBleRadio? radio, AntRadio? ant = null)
+    public DeviceManager(DataStore store, IBleRadio? radio, IAntRadio? ant = null)
     {
         _store = store;
         _radio = radio;
@@ -39,7 +39,6 @@ public sealed class DeviceManager : IAsyncDisposable
     }
 
     public event Action? Changed;
-    public event Action<ISensor, ConnectionState>? SensorStateChanged;
 
     public RadioStatus Radio { get; private set; } = RadioStatus.Unknown;
     public AntStatus Ant => _ant?.Status ?? AntStatus.NoStick;
@@ -62,6 +61,7 @@ public sealed class DeviceManager : IAsyncDisposable
 
     public async Task<RadioStatus> RefreshRadioAsync()
     {
+        _ant?.Start();
         Radio = _radio is null ? RadioStatus.NoAdapter : await _radio.GetStatusAsync();
         foreach (var d in _saved) EnsureSensor(d);
         Changed?.Invoke();
@@ -74,6 +74,7 @@ public sealed class DeviceManager : IAsyncDisposable
     public void StartScan(TimeSpan? duration = null)
     {
         var time = duration ?? TimeSpan.FromSeconds(30);
+        _ant?.Start();
         bool ant = _ant?.Status == AntStatus.Ready, ble = _radio is not null && Radio == RadioStatus.Ready;
         if (!ant && !ble)
             throw new InvalidOperationException(_ant is not null ? AntRadio.Message(Ant) + " " + RadioMessage(Radio) : RadioMessage(Radio));
@@ -162,7 +163,7 @@ public sealed class DeviceManager : IAsyncDisposable
         // Lo ya encontrado sigue en la lista para añadir el resto.
         if (transport == Transport.Ant) _ant?.StopSearch();
         var dev = new SavedDevice(normalized, label, kind, transport);
-        _saved.Add(dev);
+        _saved = [.. _saved, dev];
         _store.SaveDevices(_saved);
         EnsureSensor(dev);
         Changed?.Invoke();
@@ -171,7 +172,7 @@ public sealed class DeviceManager : IAsyncDisposable
 
     public async Task RemoveAsync(string id)
     {
-        _saved.RemoveAll(s => IdOf(s) == id);
+        _saved = _saved.Where(s => IdOf(s) != id).ToList();
         _store.SaveDevices(_saved);
         if (_sensors.TryRemove(id, out var sensor)) await sensor.DisconnectAsync();
         _live.TryRemove(id, out _);
@@ -211,7 +212,7 @@ public sealed class DeviceManager : IAsyncDisposable
         }
         var live = _live.GetOrAdd(id, _ => new());
         sensor.SampleReceived += s => { live[s.Metric] = (s.Value, s.At); Changed?.Invoke(); };
-        sensor.StateChanged += st => { SensorStateChanged?.Invoke(sensor, st); Changed?.Invoke(); };
+        sensor.StateChanged += _ => Changed?.Invoke();
         _sensors[id] = sensor;
         _ = sensor.ConnectAsync(CancellationToken.None).ContinueWith(_ => { }, TaskScheduler.Default);
     }
@@ -280,8 +281,9 @@ public sealed class DeviceManager : IAsyncDisposable
     public static string RadioMessage(RadioStatus s) => s switch
     {
         RadioStatus.Ready => "Bluetooth listo.",
-        RadioStatus.Off => "El Bluetooth de Windows está apagado. Actívalo en Configuración › Bluetooth y dispositivos.",
-        RadioStatus.NoAdapter => "Este PC no tiene adaptador Bluetooth.",
+        RadioStatus.Off => "El Bluetooth está apagado. Actívalo en los ajustes del sistema.",
+        RadioStatus.NoAdapter => "Este equipo no tiene adaptador Bluetooth.",
+        RadioStatus.Denied => "Falta el permiso de Bluetooth. Presiona «Comprobar de nuevo» y acéptalo; si no aparece la pregunta, dáselo a la app en los ajustes del sistema.",
         RadioStatus.NoLowEnergy => "El adaptador Bluetooth no admite Bluetooth Low Energy (hace falta 4.0 o superior).",
         _ => "No se pudo consultar el estado del Bluetooth.",
     };

@@ -61,6 +61,7 @@ dotnet run --project src\ICP.Console -- validate data\sim.fit
 
 **Decisiones de interfaz:**
 - No hay ventanas emergentes durante el entrenamiento. Terminar y Descartar exigen mantener pulsado 1,5 s, y los avisos aparecen en el HUD.
+- **HUD sobre el mundo 3D** (`has-world` en `styles.css`, pantalla ancha u horizontal): intervalo arriba a la izquierda, recorrido y potencia en un bloque arriba al centro, perfil de la ruta a la derecha y el entrenamiento en una tira abajo; el centro queda libre. A los 3 s sin mouse, toque ni teclado (`wake`/`sleep` en `ride.ts`, clase `idle`) se ocultan los botones, el cursor, el título, la liebre y los datos secundarios. Con el dedo, el primer toque solo los muestra. En vertical y con el mundo apagado se ve todo siempre; la gráfica de 5 min solo sale ahí.
 - Las secciones aún no construidas (editor, recorridos, estadísticas) no aparecen en el menú. Las conexiones disponibles se ven en Dispositivos › Conexiones.
 - Con la URL `?x=N` la simulación va N veces más rápido. Es solo para pruebas.
 ## ICP.Devices.Ble · Bluetooth LE
@@ -80,9 +81,8 @@ dotnet run --project src\ICP.Console -- validate data\sim.fit
 - `BlePowerMeter` (Cycling Power 0x1818): potencia, cadencia por revoluciones de biela y balance, guardado como % de la pierna derecha.
 - `BleHeartRateMonitor` (0x180D). Un 0 ppm significa «sin contacto» y no cuenta como dato.
 - `BleFecTrainer`: FE-C sobre BLE (`6e40fec1`), con tramas ANT completas.
-  - Lee las páginas 16, 25, 54 y 71.
-  - Escribe las páginas 49 (ERG), 50+51 (SIM), 48 (resistencia) y 55 (peso).
-  - Guarda la última orden y la reenvía al reconectar, porque el rodillo la olvida. Si una escritura falla, la reintenta cada segundo.
+  - Lee las páginas 16, 25 y 54. Escribe las 49 (ERG), 50+51 (SIM) y 55 (peso).
+  - Las órdenes las lleva `FecControl` (`ICP.Core/Devices`), común con el rodillo por ANT+: guarda la última y la reenvía al reconectar, porque el rodillo la olvida; si una escritura falla, la reintenta cada segundo.
 
 **En `ICP.Host`:**
 - `DeviceManager` busca, empareja (`devices.json`, del PC y no del perfil), conecta al arrancar y reparte los roles:
@@ -92,6 +92,8 @@ dotnet run --project src\ICP.Console -- validate data\sim.fit
 - `RideRunner` recibe `RideSources`: dispositivos reales o banco simulado, nunca mezclados.
   - Con reales, el reloj es el de verdad.
   - Avisa en el HUD si un sensor pierde la señal o se reconecta.
+  - Cada 60 s grabados guarda una copia completa: el FIT en su sitio definitivo y `ride-in-progress.json` con su entrada del historial. Si la app muere, `DataStore.RecoverRide` la pasa al historial al volver a abrir. La actividad recuperada no se sube sola: se sube desde el historial.
+  - Cerrar la ventana a media actividad la guarda, como «Terminar». Si guardar falla (disco lleno, archivo ocupado), «Terminar» se puede repetir sin perder nada.
   - Al terminar deja el rodillo en llano (SIM 0 %) y los sensores conectados para la próxima actividad.
 - No se puede empezar una actividad real si ningún dispositivo está conectado.
 
@@ -120,7 +122,7 @@ dotnet run --project src\ICP.Console -- validate data\sim.fit
   - Búsqueda de baja prioridad e infinita (no estorba a los canales abiertos). Si la llave no la admite, busca 10 s y el canal se reabre.
   - Búsqueda de dispositivos: un canal comodín por tipo. Al oír uno lo anota, lo añade a la lista de exclusión y sigue buscando otro.
 - `AntSensor`: «Buscando» hasta el primer dato, «Conectado», «Reconectando» si la llave avisa de señal perdida (`RX_FAIL_GO_TO_SEARCH`) o hay 5 s sin datos.
-- `AntFecTrainer`: misma lógica de órdenes que `BleFecTrainer`. Guarda la última orden, la reenvía al volver a oír el rodillo y reintenta cada segundo si no llega confirmación.
+- `AntFecTrainer`: usa `FecControl`, el mismo de `BleFecTrainer`; aquí una orden cuenta como recibida cuando el rodillo la confirma.
 - `AntPowerMeter`: página 0x10; el balance solo se usa si indica que es de la pierna derecha.
 - `AntHeartRateMonitor`: byte 7 de cualquier página.
 
@@ -183,8 +185,61 @@ dotnet run --project src\ICP.Console -- validate data\sim.fit
 - **Alternativas**: teselas vectoriales (más rápidas, pero hace falta un servicio con clave) o un extracto .pbf local (descarga de cientos de MB). Overpass no pide clave y solo trae la franja de la ruta.
 
 ## Prueba de rendimiento
-- **`ui/src/views/bench.ts`** (`#/prueba`, `#/prueba/auto` la empieza sola): un bot a 36 km/h recorre tu ruta importada (la de edificios reales, si hay) y la isla, el barrio y la selva; 4 s de calentamiento y 25 s de medición por mapa. No llama a `ride.start`: no usa dispositivos ni guarda FIT ni historial. Los datos que recibe el mundo son fijos y solo animan.
+- **`ui/src/views/bench.ts`** (`#/prueba`, `#/prueba/auto` la empieza sola): un bot a 36 km/h recorre tu ruta importada (la de edificios reales, si hay), el Bosque del Lago (con la calidad elegida), la isla, el barrio y la selva; 4 s de calentamiento y 25 s de medición por mapa. Se ejecuta sin el tope de 60 fps para ver el margen real. No llama a `ride.start`: no usa dispositivos ni guarda FIT ni historial. Los datos que recibe el mundo son fijos y solo animan.
 - **`ui/src/benchstats.ts`**: `summarize` (fps medios, «1 % más lentos» = 1000 / percentil 99 del fotograma, peor fotograma, fotogramas de más de 50 ms) y `verdict`. Pruebas en `benchstats.test.ts`.
 - **`World.stats()`**: llamadas de dibujo y triángulos del último fotograma, tarjeta gráfica (`WEBGL_debug_renderer_info`) y resolución.
 - **Puente `bench.save`**: guarda el resultado en `data/pruebas/rendimiento-AAAAMMDD-HHMMSS.json`. Prueba en `tests/ICP.Tests/BenchTests.cs`.
 - **`--prueba`** (o `--benchmark`) al abrir `IndoorCyclingPlatform.exe` va directo a la prueba.
+
+## Aspecto realista (todos los mapas)
+- **Qué mapas**: todos, los del catálogo y los importados, según su tema. En `world.ts`, `scenery` decide qué hay en cada tema; con edificios de OpenStreetMap se añade además la ciudad, sea cual sea el tema. `lake: [s0, s1]` (en `route.ts`) es el tramo que cruza el lago por el puente; `world.ts` hace el hueco en el terreno y quita ahí el asfalto. Con calidad ligera, cada mapa se ve con el estilo de bloques de siempre.
+- **`AIR`** (en `realista.ts`): una fila por tema con cielo, neblina, luz, las dos o tres texturas del suelo y la de la orilla. Para cambiar el ambiente de un mapa se empieza por ahí.
+- **Costa** (`isla`, solo circuitos propios): la ladera baja a una playa y sigue bajo el agua. El mar usa la misma cuadrícula que el fondo, así que sabe lo hondo que es en cada punto: turquesa y espuma en la orilla, azul mar adentro. Una ruta importada con este tema no lleva mar, porque no se sabe dónde está.
+- **`ui/src/world/lugares.ts`**: sitios de cada mapa, de diseño propio: casas con jardín, garaje y cerca (cinco modelos, con versión lejana) y tanque de agua en el barrio; faro en la costa; pirámide escalonada, estelas y columnas en la selva; mesetas y agujas en el desierto; ciervos y setas en el bosque. `onLot` dice qué parte del terreno está construida, para que no crezca pasto ni árboles encima. Prueba en `lugares.test.ts`.
+- **`ui/src/world/quality.ts`**: tipo de calidad (`localStorage`, `icp.quality`: `alta` es el Modo realista y `ligera`, el Modo rendimiento). `askQuality` lo pregunta la primera vez que se abre la app, con una foto de cada modo (`ui/public/img`), y luego se cambia en Perfil → Gráficos; con `--prueba` no pregunta. Aquí está también `frameGate`, el tope de 60 fps de todos los mapas. Prueba en `quality.test.ts`.
+- **`ui/src/world/realista.ts`**: no depende del mapa. `createKit` carga texturas y crea materiales (superficies con relieve, hojas que dejan pasar la luz, viento). `createFinish` dibuja la escena en HDR y la compone con oclusión ambiental (GTAO a media resolución), resplandor y rayos de sol en la neblina, halo suave, tono y viñeta.
+- **`ui/src/world/bosque.ts`**: plantas de cuatro climas (`flora`: templado, costa, desierto y selva; el barrio usa el templado con jardines), con versión cercana y lejana de cada árbol, sotobosque, pasto, casas de entramado (tejas sueltas, porche, mirador, chimenea con humo), puente y lago (`Water` de three.js). Cuántas plantas hay en cada sitio (`wild`), cuántos abetos (`firShare`) y dónde no hay pasto (`paved`) lo decide `world.ts`; el puente y el agua solo salen si el mapa tiene lago, y las cabañas, donde diga `homes`. Se siembra por celdas de 50 m según te acercas, siempre igual para el mismo mapa; cada 6 m se rellenan las mallas instanciadas con lo que rodea a la cámara. El pasto va en tramos de 12 m que se resiembran por delante, uno por fotograma como mucho.
+- **`ui/src/world/ciudad.ts`**: los edificios reales de OpenStreetMap con fachada genérica (revoque pintado, ladrillo o concreto; ventanas con cortinas, rejas, balcones, zaguanes, locales con cortina o toldo, pretil, tinacos), postes con cables, farolas y autos. Solo la planta y la altura son reales: colores, puertas y rótulos se inventan. Las paredes pegadas a un vecino van lisas, y los edificios que pisaría la calzada (el cierre recto de un circuito importado) no se dibujan. El relieve se pone solo en las fachadas a menos de 42 m de la carretera; más lejos, la ventana es una imagen.
+- **Por trozos**: `stream` (en `realista.ts`) crea el suelo (112 m) y la ciudad (120 m) que tienes a la vista (hasta donde llega la neblina, 330 m como mínimo; la ciudad, 400 m), uno por fotograma, y borra los que dejas atrás. Así una ruta de 72 km carga en ~1 s y el detalle no depende de lo larga que sea.
+- **Que nada aparezca de golpe**: `kit.fade` (en `realista.ts`) hace que cada planta entre punteada según la distancia, y las copas, hoja por hoja; el modelo lejano se queda hasta que el cercano está entero (cambio entre 52 y 95 m), y los dos salen de la misma tirada para tener la misma silueta. Los árboles llegan a 420 m (560 en la costa) y el pasto a 156 m, en dos siembras. La sombra usa `SunLight` de three.js, con dos tramos hasta 180 m: en el nítido dan sombra los modelos cercanos y en el otro los sencillos (`onBeforeShadow`); los ciclistas, a menos de 80 m. En modo rendimiento la sombra llega a unos 77 m por delante.
+- **Calles repetidas**: `mergePasses` (`route.ts`) junta las pasadas por la misma calle, que el GPS separa unos metros, y dibuja una sola. No cambia la distancia ni la pendiente. Solo en el aspecto realista. Prueba en `route.test.ts`.
+- **Ciudad o campo**: un tramo es ciudad si hay al menos tres edificios en la celda; ahí van banqueta, postes y raya discontinua. Fuera, raya doble continua, hojarasca y bosque, con más abetos cuanto más alto.
+- **Texturas**: `ui/public/tex` (WebP, ~10 MB), de Poly Haven (CC0), salvo las hojas de palma y plátano y la piel de cactus, dibujadas por código. `tools/texturas-bosque.py` hace las que falten. `DevServer` sirve `.webp`.
+- **`rider.ts`**: el ciclista sigue siendo de bloques, ahora redondeados, con bolsillos, guantes, calcetines, casco ventilado, manillar de carretera, cadena, bidones y luz trasera. Las piezas fijas se unen por color, así que el detalle no suma llamadas de dibujo. Se ve en todos los mapas.
+- **Alternativas**: modelos de árboles de Poly Haven (40-950 MB cada uno, demasiado para la app) o bibliotecas de posprocesado (otra dependencia; three.js ya trae GTAO). Hojas y corteza vienen de esas texturas y la forma se genera en código.
+
+## App de Android (`src/ICP.Mobile`)
+- Carcasa .NET MAUI de cinco archivos. La interfaz (`ui/dist`) y el núcleo (`ICP.Host`) son los mismos de Windows, sin copias.
+  - `PhoneApp.cs`: ventana web (`HybridWebView`), puente, pantalla encendida durante la actividad, pantalla completa, «Atrás», enlaces externos y claves cifradas (`PhoneSecrets`, Keystore). El núcleo vive en la aplicación, no en la ventana, porque Android puede destruir la ventana.
+  - `PhoneBle.cs`: `IBleRadio` e `IGattLink` con Plugin.BLE 3.3.0 (Apache-2.0). Se eligió frente a Shiny.BluetoothLE, cuya versión actual ya exige .NET 11, y frente a escribirlo dos veces (Android e iOS). El permiso se pide al usar el Bluetooth, no al abrir la app.
+  - `Platforms/Android/PhoneAnt.cs`: ANT+ del teléfono (apartado siguiente).
+  - `Platforms/Android`: permisos y lo que la ventana web de MAUI no atiende (elegir archivos y preguntas de confirmación).
+- **`bridge.ts`** reconoce el teléfono por la dirección `0.0.0.1`, desde la que MAUI sirve la interfaz (`bridge.phone`). En el teléfono no salen la clave de ANT+ ni las rutas de carpetas, y el FIT se saca con «Compartir FIT».
+- **Compilar**: `tools\publicar-android.cmd` → `publicado\android\IndoorCyclingPlatform.apk`. No está en `ICP.slnx`, para que la app de Windows se compile sin estas herramientas. Hacen falta, en `D:\Android-dev` (o donde diga `ANDROID_DEV`):
+  - `dotnet`: SDK de .NET 10 en zip, con `dotnet workload install maui-android`;
+  - `jdk`: Microsoft OpenJDK 21;
+  - `sdk`: Android SDK con `platforms/android-36`, `build-tools/36.0.0` y `platform-tools` (y `emulator` con una imagen de sistema, para probar sin aparato).
+  - `src\ICP.Mobile\libs\antpluginlib_3-9-0.aar`: biblioteca oficial de ANT+. Es de código cerrado y git la ignora. Se descarga de [ANT-Android-SDKs](https://github.com/ant-wireless/ANT-Android-SDKs/tree/0e8cea714a231fb9565170d4ed01eafa868f9798/ANT%2B_Android_SDK/API) (353 869 bytes, SHA-256 `ba0ead4f393209ca5742738fde058672f4cfe3fd1a6553f12022076d8c279559`).
+- **Firma**: `config\android.keystore`, que git ignora. Android solo actualiza la app si la firma es la misma: hay que guardar ese archivo.
+- **Límites**: al minimizarla sigue contando, pero Android puede pararla sin avisar; mientras se pedalea debe estar a la vista. Si la cierra, se recupera la copia del último minuto.
+
+### ANT+ en el teléfono
+- **Requisitos**: un teléfono con chip ANT+ y dos apps gratuitas de Google Play, [ANT Radio Service](https://play.google.com/store/apps/details?id=com.dsi.ant.service.socket) y [ANT+ Plugins Service](https://play.google.com/store/apps/details?id=com.dsi.ant.plugins.antplus) (algunos teléfonos ya las traen). Sin ANT+, la app funciona igual por Bluetooth; Dispositivos dice qué falta.
+- **Alternativas comparadas**:
+
+| Opción | A favor | En contra |
+|---|---|---|
+| **Biblioteca oficial ANT+ Plugins** (elegida) | No necesita nuestra clave de red; busca, lee pulso y potencia y controla rodillos FE-C | Código cerrado, sin cambios desde 2023; pide las dos apps de servicio |
+| Canales ANT directos (`ANTLib`) | Mismo código de páginas que en el PC | La guía oficial no da acceso a la red ANT+ por esta vía |
+| Llave USB con cable OTG | Reutiliza `AntStick` | Hay que llevar la llave conectada y meter la clave de red en el APK |
+
+- **Cómo encaja**: `IAntRadio` es la radio, sea la llave USB (`AntRadio`) o el teléfono (`PhoneAnt`). La biblioteca entrega los datos ya descifrados; `PhoneAntLink` los vuelve a poner en páginas ANT+ y los da a los mismos sensores del PC. Las órdenes al rodillo hacen el camino contrario. Así se conservan la reconexión, los reintentos y el control ERG/SIM ya probados.
+- La biblioteca calla cuando un dato no cambia. `PhoneAntLink` repite el último cada segundo mientras el dispositivo sigue a la escucha, y el aviso de «piernas paradas» pone la potencia en 0.
+- No se usan los logotipos de ANT+: son solo para apps certificadas.
+- **Probado en el celular virtual** (Android 16): los tres estados (sin ANT+, faltan apps, sin radio), búsqueda y emparejado sin chip con reintentos, y Bluetooth en paralelo. Con datos de prueba puestos a la entrada de `PhoneAntLink`: pedaleo, 20 s de piernas paradas (0 W, sin dar la señal por perdida), corte y recuperación. **Sin probar**: recepción y control con un chip ANT+ real; el modo de emulador de ANT Radio Service se cierra solo en Android 16.
+
+## Interfaz en tablet y celular
+- **`ui/src/styles.css`**, sección «Tablet y celular»: es la misma interfaz, sin pantallas aparte. Hasta 1000 px de ancho (o 500 de alto) el menú se estrecha a iconos con nombre; hasta 640 px pasa a una barra inferior de cinco botones, y Ciclista, Conexiones y Perfil quedan en «Más» (`extra` en `NAV`, `main.ts`).
+- **Actividad**: en vertical el mundo ocupa la parte de arriba (`--world-h`) y los datos van debajo; en celular horizontal, datos arriba y botones abajo. En el celular no salen NP, TSS, IF, trabajo ni medias (están en el resumen) y se ignora el tamaño de «Pantalla de entrenamiento» del perfil.
+- **Dedos** (`pointer: coarse`): zonas de toque de 44 px y campos de 16 px. Sin elegir calidad, una pantalla táctil usa el Modo rendimiento (`isHd`).
+- **Historial**: en celular cada actividad es una ficha; los nombres de las columnas salen de `data-label`.

@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { bridge } from '../bridge';
 import { store } from '../store';
 import { icon } from '../icons';
 import { clock, date, escapeHtml, num } from '../format';
@@ -15,7 +16,7 @@ export function renderSummary(root: HTMLElement) {
     <div class="page summary">
       <header class="page-head">
         <h1>${escapeHtml(t(e.name))} ${e.simulated ? `<span class="tag sim">${t('Simulado')}</span>` : ''}</h1>
-        <p class="lede">${date(e.startedAt)} · ${sum.laps} ${sum.laps === 1 ? 'vuelta' : 'vueltas'}</p>
+        <p class="lede">${date(e.startedAt)} · ${sum.laps === 1 ? t('1 vuelta') : t('{0} vueltas', sum.laps)}</p>
       </header>
       <section class="panel">
         <dl class="stat-grid">
@@ -33,13 +34,13 @@ export function renderSummary(root: HTMLElement) {
         ${icon(ok ? 'fit' : 'warn')}
         <div>
           <strong>${ok ? t('Archivo FIT guardado y validado') : t('El archivo FIT tiene problemas')}</strong>
-          <p class="muted"><code>${escapeHtml(e.fitPath)}</code></p>
+          ${bridge.phone ? '' : `<p class="muted"><code>${escapeHtml(e.fitPath)}</code></p>`}
           ${sum.fitProblems.length ? `<ul class="problems">${sum.fitProblems.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>` : ''}
           ${e.simulated ? `<p class="muted small">${t('Contiene datos simulados: no se sube solo a tus plataformas para no ensuciar tu historial.')}</p>`
             : (s.sync.intervals.connected || s.sync.strava.connected) ? '' : `<p class="muted small">${t('Puedes subirlo a Garmin Connect, Strava o Intervals.icu. Configura la subida automática en <a href="#/conexiones">Conexiones</a>.')}</p>`}
           <div class="uploads">${uploadControls(e, s.sync, { verbose: true })}</div>
         </div>
-        <button class="btn" id="copy">${icon('check')} ${t('Copiar ruta')}</button>
+        ${bridge.phone ? '' : `<button class="btn" id="copy">${icon('check')} ${t('Copiar ruta')}</button>`}
       </section>
       <div class="actions">
         <a class="btn primary big" href="#/inicio">${icon('home')} ${t('Volver al inicio')}</a>
@@ -48,7 +49,7 @@ export function renderSummary(root: HTMLElement) {
     </div>`;
 
   wireUploadControls(root);
-  root.querySelector('#copy')!.addEventListener('click', async (ev) => {
+  root.querySelector('#copy')?.addEventListener('click', async (ev) => {
     const b = ev.currentTarget as HTMLButtonElement;
     await navigator.clipboard.writeText(e.fitPath).catch(() => {});
     b.innerHTML = `${icon('check')} ${t('Copiada')}`;

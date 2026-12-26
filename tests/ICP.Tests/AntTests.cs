@@ -34,7 +34,7 @@ internal sealed class FakeAntUsb : IAntUsb
 
     public void Open()
     {
-        if (!_plugged) throw new AntUsbException("No se encuentra la llave ANT USB. ¿Está enchufada?", deviceMissing: true);
+        if (!_plugged) throw new AntUsbException("No se encuentra la llave ANT USB. ¿Está enchufada?");
         _ch.Clear();
         while (_out.TryTake(out _)) { }
         _open = true;
@@ -144,6 +144,33 @@ public class AntTests
     {
         string dir = Path.Combine(Path.GetTempPath(), "icp-ant-" + Guid.NewGuid().ToString("N"));
         return (new DataStore(dir), dir);
+    }
+
+    /// <summary>El ANT+ del teléfono da y recibe datos descifrados: pasarlos a página y leerlos no debe cambiarlos.</summary>
+    [Fact]
+    public void Paginas_DeIdaYVuelta()
+    {
+        var power = new AntPowerOnly(250, new PedalBalance(52, true), 91, 60000, 1234);
+        Assert.Equal(power, AntPowerPages.DecodePowerOnly(AntPowerPages.PowerOnly(power)));
+        var bare = new AntPowerOnly(1, null, null, 0, 0);
+        Assert.Equal(bare, AntPowerPages.DecodePowerOnly(AntPowerPages.PowerOnly(bare)));
+        Assert.Equal((byte)151, AntHeartRatePages.DecodeHeartRate(AntHeartRatePages.HeartRate(151)));
+
+        Assert.Equal(9.25, FecPages.DecodeGeneral(FecPages.General(9.25)).SpeedMps);
+        Assert.Null(FecPages.DecodeGeneral(FecPages.General(null)).SpeedMps);
+        var t = FecPages.DecodeTrainer(FecPages.Trainer(7, 88, 50000, 1501));
+        Assert.Equal((7, 88, 50000, 1501), (t.EventCount, t.Cadence!.Value, t.AccumulatedPower, t.InstantaneousPower!.Value));
+        t = FecPages.DecodeTrainer(FecPages.Trainer(7, null, 0, null));
+        Assert.Equal((null, null), (t.Cadence, t.InstantaneousPower));
+        var caps = new FecCapabilities(1200, false, true, true);
+        Assert.Equal(caps, FecPages.DecodeCapabilities(FecPages.Capabilities(caps)));
+
+        Assert.Equal(203.25, FecPages.DecodeTargetPower(FecPages.TargetPower(203.25)));
+        Assert.Equal((0.51, -20, 0.8), FecPages.DecodeWind(FecPages.WindResistance(0.51, -20, 0.8)));
+        var (grade, crr) = FecPages.DecodeTrack(FecPages.TrackResistance(-7.35, 0.004));
+        Assert.Equal((-7.35, 0.004), (Math.Round(grade, 4), Math.Round(crr, 6)));
+        var (rider, bike, wheel) = FecPages.DecodeUser(FecPages.UserConfiguration(72.4, 8.35, 0.668));
+        Assert.Equal((72.4, 8.35, 0.668), (rider, Math.Round(bike, 4), wheel));
     }
 
     [Theory]

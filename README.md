@@ -2,14 +2,14 @@
 
 # Indoor Cycling Platform
 
-**A free, open-source indoor-cycling app for Windows.** It controls your smart
+**A free, open-source indoor-cycling app for Windows, with an experimental Android version.** It controls your smart
 trainer (ERG and SIM), reads your power meter and heart-rate strap, runs
 structured workouts and saves standard FIT files. There's no subscription and no
-account, and everything stays on your PC.
+account, and everything stays on your device.
 
-> The name is provisional. The interface is in Spanish for now; translations are welcome.
+> The name is provisional. The interface comes in seven languages; corrections are welcome.
 
-License: [GPL-3.0-or-later](LICENSE), with an exception for the Garmin FIT SDK (see [NOTICE](NOTICE.md)).
+License: [GPL-3.0-or-later](LICENSE), with exceptions for the Garmin FIT SDK and the ANT+ Android library (see [NOTICE](NOTICE.md)).
 
 ## Features
 
@@ -22,6 +22,8 @@ License: [GPL-3.0-or-later](LICENSE), with an exception for the Garmin FIT SDK (
 - **Structured workouts**: a built-in library, a visual editor (blocks by zone, in
   % FTP or watts, with ramps and repeats) and import of `.zwo` workout files.
 - **Training metrics**: NP, IF, TSS, heart-rate zones, kcal and laps.
+- **Nothing gets lost**: the ride is backed up every minute. If the PC or the app dies, the ride
+  is in your history the next time you open it.
 - **FIT export**, validated after every ride, ready for Garmin Connect, Strava,
   Intervals.icu or TrainingPeaks.
 - **Simulated rig**: try everything without hardware. Simulated rides are
@@ -36,8 +38,11 @@ License: [GPL-3.0-or-later](LICENSE), with an exception for the Garmin FIT SDK (
 This branch adds these on top of the same training core (on the desktop it's
 the **Indoor Cycling Platform 3D** shortcut):
 
-- **A low-poly world** (three.js) with six maps (island, coast, suburbs, forest,
+- **A 3D world** (three.js) with seven maps (island, coast, suburbs, two forests,
   desert, jungle) plus random routes. In free rides, climbs are sent to the trainer.
+- **Two looks for every map**: *Realistic mode* (grass, leafy trees, detailed houses, soft
+  shadows and mist) and *Performance mode* (blocky, for modest PCs). The app asks the first
+  time it opens, and you can change it in **Profile → Graphics**. Every map is capped at 60 fps.
 - **Your own rider**: pick the colours of the helmet, skin, jersey, bib shorts,
   bike and rims.
 - **Bots with real drafting**: riding on a wheel lowers your CdA, and in SIM mode
@@ -138,6 +143,14 @@ tools\publicar-app.cmd
 When you run from the repository, your profile, workouts and rides are stored in
 `data\`. An installed copy stores them in `%LOCALAPPDATA%\IndoorCyclingPlatform`.
 
+### Android (experimental)
+
+`tools\publicar-android.cmd` builds `publicado\android\IndoorCyclingPlatform.apk` for phones and
+tablets with Android 8 or newer. The Android tools it needs are listed in
+[docs/05-modulos.md](docs/05-modulos.md) (in Spanish). It connects over
+Bluetooth and, on phones with an ANT+ chip, over ANT+ (it needs two free Garmin apps from Google
+Play; the app tells you which). The USB stick only works with the Windows app.
+
 ## Project layout
 
 | Folder | What it does |
@@ -150,6 +163,7 @@ When you run from the repository, your profile, workouts and rides are stored in
 | `src/ICP.Fit` | Writes and validates FIT files |
 | `src/ICP.Host` | App service, data store, JSON bridge to the interface |
 | `src/ICP.App` | WPF + WebView2 desktop shell |
+| `src/ICP.Mobile` | Android shell (.NET MAUI); same interface and core |
 | `src/ICP.Console` | Command-line tools and the browser dev server |
 | `ui/` | Interface (TypeScript, no framework; three.js on `mundo-3d`) |
 | `tests/ICP.Tests` | xUnit tests |
@@ -187,7 +201,7 @@ and bug reports with a FIT file attached are especially useful.
   docs or commits. Use the dummy `0123456789ABCDEF` in examples.
 - Don't fake device data. If something needs extra hardware, document that.
 - By contributing, you agree that your contribution is licensed under
-  GPL-3.0-or-later, with the same FIT SDK exception.
+  GPL-3.0-or-later, with the same exceptions.
 
 ## Support the project
 
@@ -203,7 +217,7 @@ Donations are voluntary and don't unlock anything: every feature is the same for
 Copyright (C) 2026 The Indoor Cycling Platform contributors.
 
 Released under the [GNU General Public License v3.0 or later](LICENSE), with an
-additional permission to link with the Garmin FIT SDK, which keeps its own
+additional permission to link with the Garmin FIT SDK and the ANT+ Android library, which keep their own
 license. Third-party components and trademarks are listed in [NOTICE.md](NOTICE.md).
 
 ANT+, Garmin, Strava, Intervals.icu, Zwift, Thinkrider and Magene are trademarks

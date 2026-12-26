@@ -22,6 +22,8 @@ export interface RouteDef {
   /** Tramos: longitud en metros (múltiplo de 5) y pendiente en %. */
   segments: [number, number][];
   shape: Shape;
+  /** Lago que la carretera cruza por un puente, entre estas dos distancias (m). */
+  lake?: [number, number];
   /** Rutas importadas (GPX/FIT): puntos reales x, z, y cada 10 m en vez de tramos y forma. */
   track?: TrackData;
   /** Hay edificios de OpenStreetMap descargados para esta ruta (y `osm`, si ya se cargaron). */
@@ -121,6 +123,12 @@ export const ROUTES: RouteDef[] = [
     blurb: t('Casi llana entre pinos, con repechos cortos para despertar las piernas.'),
     segments: [[1500, 0], [400, 2.5], [500, -1.5], [1200, 0.5], [600, 3], [800, -2], [1500, 0], [400, 2], [700, -2.5], [2000, 0.5], [500, 3.5], [900, -2], [1500, 0], [1000, -1]],
     shape: { harmonics: [[3, 0.18, 1.1], [5, 0.1, 0.3], [11, 0.03, 2]], sx: 1.1, sz: 0.9 },
+  },
+  {
+    id: 'lago', name: t('Bosque del Lago'), theme: 'bosque', terrain: 'ondulado', lake: [430, 545],
+    blurb: t('Aldea de madera, un puente sobre el lago y repechos suaves entre robles y abetos.'),
+    segments: [[900, 0], [500, 1.5], [400, -1], [700, 2.5], [300, 0], [600, -2.5], [500, 0], [400, 3.5], [500, -2], [700, 0.5], [600, -1], [400, 0]],
+    shape: { harmonics: [[3, 0.14, 2.6], [5, 0.07, 1.2], [8, 0.03, 0.4]], sx: 1.1, sz: 0.92 },
   },
   {
     id: 'desierto', name: t('Desierto Rojo'), theme: 'desierto', terrain: 'llano',
@@ -392,6 +400,47 @@ function buildTrackRoute(def: RouteDef, tr: TrackData): Route {
   const first = S[0];
   S.push({ ...first, s: S.length * STEP });
   return finish(def, S, roadEnd, turnS);
+}
+
+/**
+ * Rutas reales que pasan dos veces por la misma calle: el GPS las separa unos metros y saldrían dos carreteras encimadas.
+ * Apoya cada pasada en la primera y dice qué muestras repiten calle. Solo cambia lo que se dibuja, no distancia ni pendiente.
+ */
+export function mergePasses(route: Route): boolean[] {
+  const S = route.samples, end = Math.min(S.length - 1, route.roadEnd), C = 40, NEAR = 16, APART = 40, RAMP = 12;
+  const cells = new Map<string, number[]>(), hit: ({ x: number; z: number; y: number } | null)[] = [];
+  for (let i = 0; i < end; i++) {
+    const p = S[i], cx = Math.floor(p.x / C), cz = Math.floor(p.z / C);
+    let best = NEAR * NEAR, j = -1;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const k of cells.get(`${cx + a},${cz + b}`) ?? []) {
+      const q = S[k], d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
+      if (d < best && i - k > APART && end - i + k > APART && Math.abs(q.dirX * p.dirX + q.dirZ * p.dirZ) > 0.8) { best = d; j = k; }
+    }
+    if (j < 0) {
+      hit.push(null);
+      const key = `${cx},${cz}`, l = cells.get(key);
+      if (l) l.push(i); else cells.set(key, [i]);
+    } else {
+      const q = S[j], t = (p.x - q.x) * q.dirX + (p.z - q.z) * q.dirZ;
+      hit.push({ x: q.x + q.dirX * t, z: q.z + q.dirZ * t, y: q.y + (S[t < 0 ? Math.max(0, j - 1) : j + 1].y - q.y) * Math.min(1, Math.abs(t) / STEP) });
+    }
+  }
+  const same = hit.map(() => false), moved: number[] = [];
+  for (let i = 0; i < end; i++) {
+    if (!hit[i]) continue;
+    let k = i; while (k < end && hit[k]) k++;
+    for (let n = i; n < k; n++) { // entra y sale poco a poco de la otra pasada
+      const e = Math.min(1, (Math.min(n - i, k - 1 - n) + 1) / RAMP), w = e * e * (3 - 2 * e), h = hit[n]!, p = S[n];
+      p.x += (h.x - p.x) * w; p.z += (h.z - p.z) * w; p.y += (h.y - p.y) * w;
+      same[n] = e === 1; moved.push(n);
+    }
+    i = k;
+  }
+  for (const n of moved) {
+    const a = S[Math.max(0, n - 1)], b = S[Math.min(end, n + 1)], d = Math.hypot(b.x - a.x, b.z - a.z);
+    if (d > 0.5) { S[n].dirX = (b.x - a.x) / d; S[n].dirZ = (b.z - a.z) / d; }
+  }
+  return same;
 }
 
 /** Próxima subida desde `s`: dónde empieza, cuánto mide y su pendiente media. Null si no hay ninguna seria. */

@@ -16,7 +16,7 @@ public sealed record LapInfo(DateTimeOffset Start, DateTimeOffset End, int Start
 
 public sealed record TimerEvent(DateTimeOffset Time, bool IsStart);
 
-public sealed record DeviceDescriptor(string Id, string Name, DeviceKind Kind, Transport Transport, string? Manufacturer = null);
+public sealed record DeviceDescriptor(string Id, string Name, DeviceKind Kind, Transport Transport);
 
 /// <summary>Todo lo necesario para exportar y guardar una actividad terminada.</summary>
 public sealed record ActivityData(
@@ -35,7 +35,7 @@ public readonly record struct SessionTick(
 /// Graba un registro por segundo, abre una vuelta nueva cuando cambia el paso del
 /// entrenamiento (o manualmente) y aplica la autopausa (potencia y cadencia a 0 durante 3 s).
 /// </summary>
-public sealed class ActivitySession(double ftp, IReadOnlyList<int>? hrZones = null)
+public sealed class ActivitySession(double ftp)
 {
     private readonly List<RecordPoint> _records = new();
     private readonly List<LapInfo> _laps = new();
@@ -50,15 +50,13 @@ public sealed class ActivitySession(double ftp, IReadOnlyList<int>? hrZones = nu
     private bool _autoPaused;
 
     public SessionState State { get; private set; } = SessionState.Ready;
-    public MetricsEngine Metrics { get; } = new(ftp, hrZones);
+    public MetricsEngine Metrics { get; } = new(ftp);
     public bool AutoPause { get; set; } = true;
     public int AutoPauseAfterSeconds { get; init; } = 3;
     public DateTimeOffset? StartTime { get; private set; }
     public bool ContainsSimulatedData { get; set; }
     public string? WorkoutName { get; set; }
     public IReadOnlyList<RecordPoint> Records => _records;
-
-    public event Action<SessionState>? StateChanged;
 
     public void AddDevice(DeviceDescriptor d)
     {
@@ -71,14 +69,14 @@ public sealed class ActivitySession(double ftp, IReadOnlyList<int>? hrZones = nu
         StartTime = now;
         _lapStart = now;
         _timer.Add(new TimerEvent(now, true));
-        SetState(SessionState.Recording);
+        State = SessionState.Recording;
     }
 
     public void Pause(DateTimeOffset now)
     {
         if (State != SessionState.Recording) return;
         _timer.Add(new TimerEvent(now, false));
-        SetState(SessionState.Paused);
+        State = SessionState.Paused;
     }
 
     public void Resume(DateTimeOffset now)
@@ -86,7 +84,7 @@ public sealed class ActivitySession(double ftp, IReadOnlyList<int>? hrZones = nu
         if (State != SessionState.Paused) return;
         _autoPaused = false;
         _timer.Add(new TimerEvent(now, true));
-        SetState(SessionState.Recording);
+        State = SessionState.Recording;
     }
 
     /// <summary>Procesa un segundo. Devuelve true si el segundo se grabó.</summary>
@@ -136,25 +134,27 @@ public sealed class ActivitySession(double ftp, IReadOnlyList<int>? hrZones = nu
     public ActivityData Finish(DateTimeOffset now)
     {
         if (State == SessionState.Finished) throw new InvalidOperationException("La sesión ya terminó.");
-        if (StartTime is null) throw new InvalidOperationException("La sesión no empezó.");
-        if (State == SessionState.Recording) _timer.Add(new TimerEvent(now, false));
-        if (_records.Count > _lapStartRecord) CloseLap(now);
-        SetState(SessionState.Finished);
-        return new ActivityData(StartTime.Value, now, (now - StartTime.Value).TotalSeconds, _records.Count,
-            _records.ToArray(), _laps.ToArray(), _timer.ToArray(), _devices.ToArray(), Metrics.Snapshot(),
-            WorkoutName, Metrics.Ftp, ContainsSimulatedData);
+        var data = Snapshot(now);
+        State = SessionState.Finished;
+        return data;
     }
+
+    /// <summary>Lo grabado hasta ahora como actividad completa, sin terminar la sesión (para la copia de seguridad).</summary>
+    public ActivityData Snapshot(DateTimeOffset now)
+    {
+        if (StartTime is null) throw new InvalidOperationException("La sesión no empezó.");
+        return new ActivityData(StartTime.Value, now, (now - StartTime.Value).TotalSeconds, _records.Count,
+            _records.ToArray(), _records.Count > _lapStartRecord ? [.. _laps, OpenLap(now)] : _laps.ToArray(),
+            State == SessionState.Recording ? [.. _timer, new TimerEvent(now, false)] : _timer.ToArray(),
+            _devices.ToArray(), Metrics.Snapshot(), WorkoutName, Metrics.Ftp, ContainsSimulatedData);
+    }
+
+    private LapInfo OpenLap(DateTimeOffset now) => new(_lapStart, now, _lapStartRecord, _records.Count, _lapLabel, _lapKind, _lapTarget);
 
     private void CloseLap(DateTimeOffset now)
     {
-        _laps.Add(new LapInfo(_lapStart, now, _lapStartRecord, _records.Count, _lapLabel, _lapKind, _lapTarget));
+        _laps.Add(OpenLap(now));
         _lapStart = now;
         _lapStartRecord = _records.Count;
-    }
-
-    private void SetState(SessionState s)
-    {
-        State = s;
-        StateChanged?.Invoke(s);
     }
 }

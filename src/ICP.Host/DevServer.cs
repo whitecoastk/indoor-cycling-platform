@@ -36,6 +36,13 @@ public sealed class DevServer(AppService service, string staticDir, int port)
     {
         if (ctx.Request.Url?.AbsolutePath == "/bridge" && ctx.Request.IsWebSocketRequest)
         {
+            // El navegador deja que cualquier web abra un WebSocket a localhost: solo se acepta el de una página local.
+            if (ctx.Request.Headers["Origin"] is { } origin && !(Uri.TryCreate(origin, UriKind.Absolute, out var from) && from.IsLoopback))
+            {
+                ctx.Response.StatusCode = 403;
+                ctx.Response.Close();
+                return;
+            }
             var wsCtx = await ctx.AcceptWebSocketAsync(null);
             await ClientLoopAsync(wsCtx.WebSocket, ct);
             return;
@@ -87,7 +94,7 @@ public sealed class DevServer(AppService service, string staticDir, int port)
         if (rel.Length == 0) rel = "index.html";
         string root = Path.GetFullPath(staticDir);
         string path = Path.GetFullPath(Path.Combine(root, rel));
-        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+        if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
             path = Path.Combine(root, "index.html");
         var res = ctx.Response;
         try
@@ -102,6 +109,7 @@ public sealed class DevServer(AppService service, string staticDir, int port)
                 ".woff2" => "font/woff2",
                 ".woff" => "font/woff",
                 ".png" => "image/png",
+                ".webp" => "image/webp",
                 ".ico" => "image/x-icon",
                 _ => "application/octet-stream",
             };

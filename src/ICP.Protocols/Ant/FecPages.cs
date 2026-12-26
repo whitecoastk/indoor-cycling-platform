@@ -90,6 +90,57 @@ public static class FecPages
         return new FecCommandStatus(p[1], p[2], (CommandStatus)p[3], p[4..8].ToArray());
     }
 
+    // Lo mismo al revés, para el ANT+ del teléfono: entrega los datos ya descifrados y recibe las órdenes en unidades físicas.
+
+    public static byte[] General(double? speedMps)
+    {
+        var p = Filled(GeneralFeDataPage);
+        p[1] = EquipmentTypeTrainer;
+        BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(4), speedMps is { } v ? (ushort)Math.Round(Math.Clamp(v, 0, 65.534) * 1000) : (ushort)0xFFFF);
+        p[7] = (byte)FeState.InUse << 4;
+        return p;
+    }
+
+    public static byte[] Trainer(byte eventCount, byte? cadence, ushort accumulatedPower, int? watts)
+    {
+        int w = watts is { } x ? Math.Clamp(x, 0, 0xFFE) : 0xFFF;
+        byte[] p = [SpecificTrainerDataPage, eventCount, cadence ?? 0xFF, 0, 0, (byte)w, (byte)(w >> 8), (byte)FeState.InUse << 4];
+        BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(3), accumulatedPower);
+        return p;
+    }
+
+    public static byte[] Capabilities(FecCapabilities c)
+    {
+        var p = Filled(CapabilitiesPage);
+        BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(5), c.MaxResistanceNewtons ?? 0xFFFF);
+        p[7] = (byte)((c.BasicResistance ? 1 : 0) | (c.TargetPower ? 2 : 0) | (c.Simulation ? 4 : 0));
+        return p;
+    }
+
+    public static double DecodeTargetPower(ReadOnlySpan<byte> p)
+    {
+        Expect(p, TargetPowerPage);
+        return BinaryPrimitives.ReadUInt16LittleEndian(p[6..]) / 4.0;
+    }
+
+    public static (double CwKgPerM, int WindKmh, double Drafting) DecodeWind(ReadOnlySpan<byte> p)
+    {
+        Expect(p, WindResistancePage);
+        return (p[5] / 100.0, p[6] - 127, p[7] / 100.0);
+    }
+
+    public static (double GradePercent, double Crr) DecodeTrack(ReadOnlySpan<byte> p)
+    {
+        Expect(p, TrackResistancePage);
+        return (BinaryPrimitives.ReadUInt16LittleEndian(p[5..7]) / 100.0 - 200, p[7] * 0.00005);
+    }
+
+    public static (double RiderKg, double BikeKg, double WheelDiameterM) DecodeUser(ReadOnlySpan<byte> p)
+    {
+        Expect(p, UserConfigurationPage);
+        return (BinaryPrimitives.ReadUInt16LittleEndian(p[1..3]) / 100.0, (p[4] >> 4 | p[5] << 4) * 0.05, (p[6] * 10 + (p[4] & 0x0F)) / 1000.0);
+    }
+
     // ---- Codificación de comandos ----
 
     /// <summary>Página 48: resistencia como fracción de la máxima (0-1), en pasos de 0,5 %.</summary>

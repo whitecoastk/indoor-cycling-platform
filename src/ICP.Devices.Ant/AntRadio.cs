@@ -4,7 +4,8 @@ using ICP.Protocols.Ant;
 
 namespace ICP.Devices.Ant;
 
-public enum AntStatus { Starting, NoDriver, NoStick, InUse, NoKey, Ready }
+/// <summary>Los tres últimos son del teléfono: no trae ANT+, le faltan las apps de servicio o su radio no responde.</summary>
+public enum AntStatus { Starting, NoDriver, NoStick, InUse, NoKey, Ready, Unsupported, NoService, NoRadio }
 
 /// <summary>Dispositivo oído en la búsqueda ANT+.</summary>
 public sealed record AntFound(ushort Number, DeviceKind Kind, sbyte? Rssi, DateTimeOffset At);
@@ -28,13 +29,30 @@ public static class AntProfiles
     public static string DeviceId(DeviceKind kind, ushort number) => $"ant:{For(kind).Type:X2}:{number}";
 }
 
+/// <summary>La radio ANT+ del aparato: la llave USB en el PC (<see cref="AntRadio"/>) o la que trae el teléfono.</summary>
+public interface IAntRadio : IAsyncDisposable
+{
+    AntStatus Status { get; }
+    bool Searching { get; }
+    IReadOnlyCollection<AntFound> Found { get; }
+    event Action? Changed;
+
+    /// <summary>Arranca la radio. Se puede repetir: en el teléfono vuelve a mirar si ya se puede usar.</summary>
+    void Start();
+    void KeyChanged() { }
+    void StartSearch(TimeSpan duration);
+    void StopSearch();
+    void Attach(IAntChannelUser user);
+    Task DetachAsync(IAntChannelUser user);
+}
+
 /// <summary>
 /// La llave ANT+ y sus canales. Mantiene la llave abierta (si se desenchufa, la vuelve a buscar
 /// cada 2 s y reabre los canales), reparte los 8 canales entre sensores y búsqueda, y envía a
 /// cada sensor lo que llega por su canal. Sin clave de red la llave se abre pero no se puede
 /// escuchar a ningún dispositivo ANT+.
 /// </summary>
-public sealed class AntRadio : IAsyncDisposable
+public sealed class AntRadio : IAntRadio
 {
     private readonly Func<IAntUsb> _usbFactory;
     private readonly Func<byte[]?> _keyProvider;
@@ -58,7 +76,6 @@ public sealed class AntRadio : IAsyncDisposable
 
     public AntStatus Status { get; private set; } = AntStatus.Starting;
     public string? StickVersion { get; private set; }
-    public int MaxChannels => _stick?.MaxChannels ?? 8;
     public bool Searching => _search is not null;
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(2);
 
@@ -92,6 +109,9 @@ public sealed class AntRadio : IAsyncDisposable
         AntStatus.InUse => "La llave ANT+ está en uso por otra app. Cierra Zwift, Garmin Express o TrainerRoad.",
         AntStatus.NoKey => "Falta la clave de red ANT+. Sin ella la llave no puede escuchar a tus dispositivos.",
         AntStatus.Ready => "ANT+ listo.",
+        AntStatus.Unsupported => "No se detecta ANT+ en este aparato: usa Bluetooth. Si sabes que lo trae, instala ANT Radio Service y ANT+ Plugins Service desde Google Play.",
+        AntStatus.NoService => "Para usar el ANT+ de este aparato hacen falta dos apps gratuitas de Google Play: ANT Radio Service y ANT+ Plugins Service. Instala la que te falte y presiona «Comprobar de nuevo».",
+        AntStatus.NoRadio => "El ANT+ de este aparato no responde. Quita el modo avión y vuelve a buscar; si el aparato no trae ANT+, usa Bluetooth.",
         _ => "",
     };
 
@@ -166,7 +186,7 @@ public sealed class AntRadio : IAsyncDisposable
                 try
                 {
                     await stick.OpenChannelAsync(ch, type, user.DeviceNumber, period, ct, user.Exclude);
-                    user.ChannelUp(stick, ch);
+                    user.ChannelUp((page, c) => stick.SendAcknowledgedAsync(ch, page, c));
                 }
                 catch (AntCommandException ex)
                 {
@@ -179,13 +199,13 @@ public sealed class AntRadio : IAsyncDisposable
         finally { _ops.Release(); }
     }
 
-    internal void Attach(IAntChannelUser user)
+    public void Attach(IAntChannelUser user)
     {
         lock (_sync) _wanted.Add(user);
         _wake.Release();
     }
 
-    internal async Task DetachAsync(IAntChannelUser user)
+    public async Task DetachAsync(IAntChannelUser user)
     {
         AntStick? stick;
         byte? ch = null;
@@ -307,7 +327,7 @@ public sealed class AntRadio : IAsyncDisposable
         public DeviceKind Kind => kind;
         public ushort DeviceNumber => 0;
         public IReadOnlyList<ushort>? Exclude => _seen;
-        public void ChannelUp(AntStick stick, byte ch) => _restarting = false;
+        public void ChannelUp(Func<byte[], CancellationToken, Task<bool>> send) => _restarting = false;
         public void ChannelDown() { }
         public void ChannelUnavailable(string reason) { }
         public void OnEvent(byte ev) { }
@@ -324,13 +344,14 @@ public sealed class AntRadio : IAsyncDisposable
     }
 }
 
-/// <summary>Quien usa un canal de la llave (un sensor o la búsqueda).</summary>
-internal interface IAntChannelUser
+/// <summary>Quien usa un canal de la radio (un sensor o la búsqueda).</summary>
+public interface IAntChannelUser
 {
     DeviceKind Kind { get; }
     ushort DeviceNumber { get; }
     IReadOnlyList<ushort>? Exclude { get; }
-    void ChannelUp(AntStick stick, byte ch);
+    /// <summary>Canal abierto. <paramref name="send"/> manda una página al dispositivo y dice si la recibió.</summary>
+    void ChannelUp(Func<byte[], CancellationToken, Task<bool>> send);
     void ChannelDown();
     void ChannelUnavailable(string reason);
     void OnPage(byte[] page, AntDeviceId? id, sbyte? rssi);

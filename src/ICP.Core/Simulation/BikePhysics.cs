@@ -62,8 +62,6 @@ public sealed class BikePhysics
         return (lo + hi) / 2;
     }
 
-    public void Reset() { SpeedMps = 0; DistanceM = 0; }
-
     /// <summary>Pendiente que se envía al rodillo: pendiente del recorrido × dificultad, limitada al rango del rodillo.</summary>
     public static double TrainerGrade(double routeGradePercent, double difficulty, double min = -10, double max = 18)
         => Math.Clamp(routeGradePercent * Math.Clamp(difficulty, 0, 1), min, max);

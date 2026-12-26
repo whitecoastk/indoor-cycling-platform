@@ -3,11 +3,7 @@ using System.Runtime.InteropServices;
 namespace ICP.Devices.Ant;
 
 /// <summary>Error de la llave USB, con el motivo en español para la interfaz.</summary>
-public sealed class AntUsbException(string message, bool deviceMissing = false) : Exception(message)
-{
-    /// <summary>La llave no está enchufada (o Windows no la ve).</summary>
-    public bool DeviceMissing { get; } = deviceMissing;
-}
+public sealed class AntUsbException(string message) : Exception(message);
 
 /// <summary>Canal USB con la llave ANT: bytes en bruto, sin protocolo. Separado para probar sin llave.</summary>
 public interface IAntUsb : IDisposable
@@ -43,13 +39,13 @@ public sealed class LibUsb0Stick : IAntUsb
         try { Native.usb_init(); }
         catch (DllNotFoundException)
         {
-            throw new AntUsbException("Falta el controlador libusb-win32 (libusb0.dll). Se instala con Zwift o con el controlador de la llave ANT.", deviceMissing: true);
+            throw new AntUsbException("Falta el controlador libusb-win32 (libusb0.dll). Se instala con Zwift o con el controlador de la llave ANT.");
         }
         Native.usb_find_busses();
         Native.usb_find_devices();
         IntPtr dev = Find();
         if (dev == IntPtr.Zero)
-            throw new AntUsbException("No se encuentra la llave ANT USB. ¿Está enchufada?", deviceMissing: true);
+            throw new AntUsbException("No se encuentra la llave ANT USB. ¿Está enchufada?");
         _handle = Native.usb_open(dev);
         if (_handle == IntPtr.Zero) throw new AntUsbException("Windows no deja abrir la llave ANT.");
         Native.usb_set_configuration(_handle, 1);

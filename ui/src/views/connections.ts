@@ -35,17 +35,26 @@ export function uploadControls(e: HistoryEntry, sync: SyncState, opts: { verbose
       parts.push(`<button class="btn tiny" data-upload="${tg}" data-id="${escapeHtml(e.id)}">${icon('up')} ${rec ? t('Reintentar en {0}', NAMES[tg]) : t('Subir a {0}', NAMES[tg])}</button>`);
     if (opts.verbose && rec?.state === 'failed' && rec.error) parts.push(`<span class="upl-err">${escapeHtml(rec.error)}</span>`);
   }
-  if (!sync.strava.connected && e.fitValid)
+  if (bridge.phone)
+    parts.push(`<button class="btn tiny ghost" data-share data-id="${escapeHtml(e.id)}">${icon('up')} ${t('Compartir FIT')}</button>`);
+  else if (!sync.strava.connected && e.fitValid)
     parts.push(`<button class="btn tiny ghost" data-strava-manual data-id="${escapeHtml(e.id)}" title="${t('Abre la página de subida de Strava y te enseña el archivo')}">${icon('up')} ${t('Strava a mano')}</button>`);
   return parts.join(' ');
 }
 
-/** Conecta los botones que pinta {@link uploadControls} dentro de `root`. */
-export function wireUploadControls(root: HTMLElement) {
-  root.addEventListener('click', async (ev) => {
-    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-upload],[data-strava-manual]');
+/**
+ * Conecta los botones que pinta {@link uploadControls}. Se escucha en la página recién pintada, no en
+ * `main`: `main` nunca se quita, y cada visita sumaría otro oyente (un clic, varias subidas).
+ */
+export function wireUploadControls(main: HTMLElement) {
+  main.firstElementChild!.addEventListener('click', async (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-upload],[data-strava-manual],[data-share]');
     if (!b) return;
     const id = b.dataset.id!;
+    if ('share' in b.dataset) {
+      await bridge.request('activity.share', { activityId: id }).catch((e: Error) => flash(e.message, 'error'));
+      return;
+    }
     const entry = store.get().history.find((h) => h.id === id);
     if (entry?.simulated && !confirm(t('Esta actividad tiene datos simulados. ¿Subirla de todos modos?'))) return;
     b.disabled = true;
@@ -73,7 +82,7 @@ export function renderConnections(root: HTMLElement) {
       <div class="page connections">
         <header class="page-head">
           <h1>${t('Conexiones')}</h1>
-          <p class="lede">${t('Sube tus actividades solas al terminar. Las claves se guardan cifradas con tu usuario de Windows y no salen de este PC salvo hacia cada servicio.')}</p>
+          <p class="lede">${t('Sube tus actividades solas al terminar. Las claves se guardan cifradas en este equipo y no salen de él salvo hacia cada servicio.')}</p>
         </header>
 
         <section class="panel conn-card">
@@ -157,7 +166,7 @@ export function renderConnections(root: HTMLElement) {
     });
     root.querySelector('#iv-remove')?.addEventListener('click', async () => {
       save(await bridge.request<SyncState>('sync.intervals.remove'));
-      flash(t('Intervals.icu desconectado: la clave se ha borrado de este PC.'));
+      flash(t('Intervals.icu desconectado: la clave se ha borrado de este equipo.'));
     });
 
     const st = root.querySelector<HTMLFormElement>('#st-form')!;
@@ -184,7 +193,7 @@ export function renderConnections(root: HTMLElement) {
       flash(t('Strava desconectado.'));
     });
     root.querySelector('#st-remove')?.addEventListener('click', async () => {
-      if (!confirm(t('¿Borrar la aplicación de Strava (Client ID, Secret y autorización) de este PC?'))) return;
+      if (!confirm(t('¿Borrar la aplicación de Strava (Client ID, Secret y autorización) de este equipo?'))) return;
       save(await bridge.request<SyncState>('sync.strava.remove'));
     });
     root.querySelector<HTMLInputElement>('#up-sim')!.addEventListener('change', async (ev) => {

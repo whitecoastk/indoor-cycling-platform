@@ -4,6 +4,7 @@ import { store } from '../store';
 import { icon } from '../icons';
 import { escapeHtml, num } from '../format';
 import { flash } from '../main';
+import { QUALITIES, isHd, setQuality } from '../world/quality';
 import type { AppState, DisplayMode, Profile } from '../types';
 
 const DISPLAYS: { id: DisplayMode; icon: string; name: string; hint: string }[] = [
@@ -73,9 +74,18 @@ export function renderProfile(root: HTMLElement) {
         </section>
 
         <section class="panel">
+          <div class="panel-head"><h2>${t('Gráficos')}</h2></div>
+          <label class="field"><span>${t('Tipo de calidad')}</span>
+            <select id="quality">${QUALITIES.map((q) => `<option value="${q.id}" ${(q.id === 'alta') === isHd() ? 'selected' : ''}>${q.name}</option>`).join('')}</select>
+          </label>
+          ${QUALITIES.map((q) => `<p class="muted small"><strong>${q.name}:</strong> ${q.hint}</p>`).join('')}
+          <p class="muted small">${t('Se aplica al abrir el siguiente mapa.')}</p>
+        </section>
+
+        ${bridge.phone ? '' : `<section class="panel">
           <div class="panel-head"><h2>${t('Datos')}</h2></div>
           <p class="muted">${t('Perfil, historial y archivos FIT se guardan en <code>{0}</code>. Para usar la app en otro PC basta con instalarla y crear allí otro perfil.', escapeHtml(s.dataDir))}</p>
-        </section>
+        </section>`}
 
         <div class="form-footer">
           <p class="form-error" id="form-error" role="alert"></p>
@@ -85,6 +95,7 @@ export function renderProfile(root: HTMLElement) {
     </div>`;
 
   const form = root.querySelector<HTMLFormElement>('#profile-form')!;
+  root.querySelector<HTMLSelectElement>('#quality')!.addEventListener('change', (e) => setQuality((e.target as HTMLSelectElement).value));
   root.querySelector<HTMLSelectElement>('#lang')!.addEventListener('change', (e) => setLang((e.target as HTMLSelectElement).value as Lang));
   const val = (n: string) => Number((form.elements.namedItem(n) as HTMLInputElement).value);
   let customZones = custom;

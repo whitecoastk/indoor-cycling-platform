@@ -6,7 +6,7 @@ using ICP.Core.Workouts;
 
 namespace ICP.Core.Sessions;
 
-public enum RideMode { Erg, Sim, FreeResistance }
+public enum RideMode { Erg, Sim }
 
 /// <summary>Estado que la interfaz muestra cada segundo.</summary>
 public sealed record RideStatus(
@@ -47,8 +47,7 @@ public sealed class RideController
     public RideMode Mode { get; set; }
     public double Difficulty { get; set; } = 0.5;
     public ErgController Erg => _erg;
-    public BikePhysics Physics => _physics;
-    public LiveValues Live => _live;
+    public WorkoutEngine? Workout => _workout;
 
     /// <summary>Pendiente actual del recorrido (la fija el recorrido o el usuario en modo SIM).</summary>
     public double RouteGradePercent { get; set; }
@@ -58,8 +57,6 @@ public sealed class RideController
     /// cualquier modo y, en SIM, se manda al rodillo en la página 50 para que se note en las piernas.
     /// </summary>
     public double DraftFactor { get => _physics.DraftFactor; set => _physics.DraftFactor = value; }
-
-    public event Action<RideStatus>? Updated;
 
     /// <summary>Conecta los eventos de un sensor a los valores en vivo.</summary>
     public void Attach(ISensor sensor) => sensor.SampleReceived += _live.Push;
@@ -111,10 +108,8 @@ public sealed class RideController
             LapLabel: pos is null ? null : $"{pos.StepIndex + 1}. {pos.Step.Label ?? pos.Step.Kind.ToString()}",
             LapKind: pos?.Step.Kind));
 
-        var status = new RideStatus(Session.State, Session.Metrics.Snapshot(), pos, decision, commanded, grade,
+        return new RideStatus(Session.State, Session.Metrics.Snapshot(), pos, decision, commanded, grade,
             Session.ContainsSimulatedData, decision.Notice);
-        Updated?.Invoke(status);
-        return status;
     }
 
     public bool WorkoutFinished => _workout is not null && Session.Metrics.RecordedSeconds >= _workout.TotalSeconds;

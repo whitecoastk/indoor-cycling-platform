@@ -19,8 +19,6 @@ public sealed record Profile(
     public int[] Zones => HrZoneUpperBounds is { Length: 4 } z ? z
         : [(int)(MaxHr * 0.60), (int)(MaxHr * 0.70), (int)(MaxHr * 0.80), (int)(MaxHr * 0.90)];
 
-    public IReadOnlyList<int> ZonesForEngine => [.. Zones, 999];
-
     public string? Validate()
     {
         if (string.IsNullOrWhiteSpace(Name)) return "El nombre no puede estar vacío.";
@@ -130,8 +128,27 @@ public sealed class DataStore
     public void AddHistory(HistoryEntry e)
     {
         var all = LoadHistory();
+        all.RemoveAll(x => x.Id == e.Id); // guardar dos veces la misma no la duplica
         all.Insert(0, e);
         Write(HistoryPath, all);
+    }
+
+    private string RidePath => Path.Combine(Root, "ride-in-progress.json");
+
+    /// <summary>Apunta la copia de seguridad de la actividad en curso (su FIT ya está escrito).</summary>
+    public void SaveRideBackup(HistoryEntry e) => Write(RidePath, e);
+
+    public void DeleteRideBackup() => File.Delete(RidePath);
+
+    /// <summary>Al abrir: si la app murió con una actividad en curso, pasa su copia al historial.</summary>
+    public void RecoverRide()
+    {
+        try
+        {
+            if (Read<HistoryEntry>(RidePath) is { } e && File.Exists(e.FitPath)) AddHistory(e);
+            DeleteRideBackup();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // sigue ahí para la próxima vez
     }
 
     private string DevicesPath => Path.Combine(Root, "devices.json");
@@ -139,7 +156,7 @@ public sealed class DataStore
     /// <summary>Dispositivos emparejados en este PC (no van en el perfil: son del equipo, no del ciclista).</summary>
     public List<SavedDevice> LoadDevices() => Read<List<SavedDevice>>(DevicesPath) ?? new();
 
-    public void SaveDevices(List<SavedDevice> devices) => Write(DevicesPath, devices);
+    public void SaveDevices(IReadOnlyList<SavedDevice> devices) => Write(DevicesPath, devices);
 
     private string WorldPath => Path.Combine(Root, "world.json");
 
@@ -187,24 +204,37 @@ public sealed class DataStore
         return Convert.FromHexString(hex);
     }
 
-    /// <summary>Lee un JSON de la carpeta de datos por nombre de archivo (null si no existe o está dañado).</summary>
+    /// <summary>Lee un JSON de la carpeta de datos por nombre de archivo (null si no existe o está dañado; el dañado se conserva aparte).</summary>
     public T? ReadJson<T>(string fileName) => Read<T>(Path.Combine(Root, fileName));
 
     /// <summary>Guarda un JSON en la carpeta de datos (escritura atómica).</summary>
     public void WriteJson<T>(string fileName, T value) => Write(Path.Combine(Root, fileName), value);
 
+    private static readonly Lock Files = new(); // leer mientras otro hilo sustituye el archivo falla en Windows
+
     private static T? Read<T>(string path)
     {
-        if (!File.Exists(path)) return default;
-        try { return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json); }
-        catch (JsonException) { return default; }
+        lock (Files)
+        {
+            if (!File.Exists(path)) return default;
+            try { return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json); }
+            catch (JsonException)
+            {
+                // Se aparta para poder rescatarlo: lo siguiente que se guarde lo sobrescribiría.
+                File.Move(path, $"{path}.dañado-{DateTime.Now:yyyyMMddHHmmss}", overwrite: true);
+                return default;
+            }
+        }
     }
 
     private static void Write<T>(string path, T value)
     {
         // Escritura atómica: un corte de luz no deja el archivo a medias.
         string tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(value, Json));
-        File.Move(tmp, path, overwrite: true);
+        lock (Files)
+        {
+            File.WriteAllText(tmp, JsonSerializer.Serialize(value, Json));
+            File.Move(tmp, path, overwrite: true);
+        }
     }
 }

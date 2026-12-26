@@ -10,15 +10,14 @@ public sealed record MetricsSnapshot(
     double? Cadence, double? AvgCadence,
     double? HeartRate, double? AvgHeartRate, double? MaxHeartRate,
     double SpeedMps, double AvgSpeedMps, double MaxSpeedMps, double DistanceM,
-    double WorkKj, double Kcal, double Ftp, double? PercentFtp,
-    IReadOnlyList<int> SecondsInHrZone);
+    double WorkKj, double Kcal);
 
 /// <summary>
 /// Métricas deportivas calculadas a 1 Hz sobre los segundos grabados (sin pausas).
 /// NP: media móvil de 30 s elevada a la 4.ª, promediada y con raíz 4.ª; IF = NP/FTP;
 /// TSS = s·NP·IF/(FTP·3600)·100.
 /// </summary>
-public sealed class MetricsEngine
+public sealed class MetricsEngine(double ftp)
 {
     private readonly Queue<double> _last30 = new();
     private double _sum30;
@@ -32,20 +31,12 @@ public sealed class MetricsEngine
     private long _hrSeconds;
     private double _hrSum, _maxHr;
     private double _maxSpeed;
-    private readonly int[] _zoneSeconds;
     private SecondInput _last;
 
-    public MetricsEngine(double ftp, IReadOnlyList<int>? hrZoneUpperBounds = null, double kcalPerKj = 1.0)
-    {
-        Ftp = ftp;
-        HrZoneUpperBounds = hrZoneUpperBounds ?? [114, 133, 152, 171, 999];
-        KcalPerKj = kcalPerKj;
-        _zoneSeconds = new int[HrZoneUpperBounds.Count];
-    }
+    /// <summary>1 kJ en los pedales ≈ 1 kcal gastada (eficiencia del cuerpo ≈ 24 %).</summary>
+    private const double KcalPerKj = 1;
 
-    public double Ftp { get; set; }
-    public IReadOnlyList<int> HrZoneUpperBounds { get; }
-    public double KcalPerKj { get; }
+    public double Ftp { get; } = ftp;
     public int RecordedSeconds { get; private set; }
 
     public void AddSecond(SecondInput s)
@@ -69,15 +60,13 @@ public sealed class MetricsEngine
                 _np4Count++;
             }
         }
+        else _recentPower.Clear(); // sensor perdido: «sin dato», no los últimos vatios
         if (s.Cadence is { } c && c > 0) { _cadSeconds++; _cadSum += c; }
         if (s.HeartRate is { } hr)
         {
             _hrSeconds++;
             _hrSum += hr;
             _maxHr = Math.Max(_maxHr, hr);
-            int z = 0;
-            while (z < HrZoneUpperBounds.Count - 1 && hr > HrZoneUpperBounds[z]) z++;
-            _zoneSeconds[z]++;
         }
         _maxSpeed = Math.Max(_maxSpeed, s.SpeedMps);
     }
@@ -90,18 +79,16 @@ public sealed class MetricsEngine
         double? ifactor = np is { } n && Ftp > 0 ? n / Ftp : null;
         double? tss = ifactor is { } f ? _powerSeconds * np!.Value * f / (Ftp * 3600) * 100 : null;
         double kj = _powerSum / 1000;
-        double? power = _last.Power;
         return new MetricsSnapshot(
             RecordedSeconds,
-            power, Avg(_recentPower, 3), Avg(_recentPower, 10),
+            _last.Power, Avg(_recentPower, 3), Avg(_recentPower, 10),
             _powerSeconds == 0 ? null : _powerSum / _powerSeconds,
             _powerSeconds == 0 ? null : _maxPower,
             np, ifactor, tss,
             _last.Cadence, _cadSeconds == 0 ? null : _cadSum / _cadSeconds,
             _last.HeartRate, _hrSeconds == 0 ? null : _hrSum / _hrSeconds, _hrSeconds == 0 ? null : _maxHr,
             _last.SpeedMps, RecordedSeconds == 0 ? 0 : _last.DistanceM / RecordedSeconds, _maxSpeed, _last.DistanceM,
-            kj, kj * KcalPerKj, Ftp, power is { } pw && Ftp > 0 ? pw / Ftp * 100 : null,
-            _zoneSeconds.ToArray());
+            kj, kj * KcalPerKj);
     }
 
     private static double? Avg(List<double> values, int n)

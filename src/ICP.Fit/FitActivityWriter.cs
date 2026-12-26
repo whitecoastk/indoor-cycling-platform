@@ -139,8 +139,10 @@ public static class FitActivityWriter
     public static void WriteFile(ActivityData a, string path, uint serialNumber = 1)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        using var fs = new FileStream(path, FileMode.Create, FileAccess.ReadWrite);
-        Write(a, fs, serialNumber);
+        // Escritura atómica: si falla a medias, el archivo anterior sigue entero.
+        string tmp = path + ".tmp";
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.ReadWrite)) Write(a, fs, serialNumber);
+        System.IO.File.Move(tmp, path, overwrite: true);
     }
 
     private static RecordMesg Record(RecordPoint r, (DeveloperDataIdMesg id, FieldDescriptionMesg desc)? dev)
@@ -217,16 +219,6 @@ public static class FitActivityWriter
         m.SetTimestamp(Fit(t));
         m.SetDeviceIndex(index);
         m.SetProductName(d.Name);
-        if (d.Manufacturer is { } man)
-        {
-            ushort? id = man.ToLowerInvariant() switch
-            {
-                "thinkrider" => Manufacturer.Thinkrider,
-                "magene" => Manufacturer.Magene,
-                _ => null,
-            };
-            if (id is not null) m.SetManufacturer(id);
-        }
         if (d.Transport == Transport.Ant)
         {
             m.SetSourceType(SourceType.Antplus);

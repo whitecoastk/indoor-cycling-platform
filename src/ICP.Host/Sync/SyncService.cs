@@ -61,7 +61,7 @@ public sealed class SyncService : IAsyncDisposable
     /// <summary>Abre una URL en el navegador del sistema (se sustituye en las pruebas).</summary>
     public Action<string> OpenUrl { get; set; } = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
-    /// <summary>Muestra un archivo seleccionado en el Explorador.</summary>
+    /// <summary>Enseña un archivo: en Windows, seleccionado en el Explorador; en el teléfono, con «Compartir».</summary>
     public Action<string> RevealFile { get; set; } = path => Process.Start("explorer.exe", $"/select,\"{path}\"");
 
     public StravaClient StravaApi => _strava;
@@ -182,9 +182,14 @@ public sealed class SyncService : IAsyncDisposable
     /// <summary>Sin API: abre la página de subida de Strava y enseña el FIT en el Explorador.</summary>
     public void OpenStravaManual(HistoryEntry e)
     {
+        Reveal(e);
+        OpenUrl($"{StravaClient.Web}/upload/select");
+    }
+
+    public void Reveal(HistoryEntry e)
+    {
         if (!File.Exists(e.FitPath)) throw new InvalidOperationException("No se encuentra el archivo FIT de esa actividad.");
         RevealFile(e.FitPath);
-        OpenUrl($"{StravaClient.Web}/upload/select");
     }
 
     // ---------- Subidas ----------
@@ -225,7 +230,7 @@ public sealed class SyncService : IAsyncDisposable
         lock (_lock)
         {
             var prev = Record(id, target);
-            SetRecord(id, target, new UploadRecord(UploadState.Pending, prev?.RemoteId, prev?.Url, null, DateTimeOffset.Now, prev?.Attempts ?? 0));
+            SetRecord(id, target, new UploadRecord(UploadState.Pending, prev?.RemoteId, prev?.Url, null, DateTimeOffset.Now, 0));
         }
         Changed?.Invoke();
         _queue.Writer.TryWrite((id, target));
@@ -257,10 +262,11 @@ public sealed class SyncService : IAsyncDisposable
             {
                 Interlocked.Increment(ref _busy);
                 try { await ProcessAsync(id, target); }
+                catch (Exception) when (!_life.IsCancellationRequested) { } // p. ej. disco lleno al apuntar el estado: sigue con la próxima
                 finally { Interlocked.Decrement(ref _busy); }
             }
         }
-        catch (OperationCanceledException) { }
+        catch (Exception) when (_life.IsCancellationRequested) { }
     }
 
     private async Task ProcessAsync(string id, string target)
@@ -288,7 +294,7 @@ public sealed class SyncService : IAsyncDisposable
             result = new UploadRecord(retry ? UploadState.Pending : UploadState.Failed, null, null, ex.Message, DateTimeOffset.Now, attempts);
             if (retry) _ = RetryLaterAsync(id, target, Backoff(attempts));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or NullReferenceException)
+        catch (Exception ex) when (!_life.IsCancellationRequested)
         {
             result = new UploadRecord(UploadState.Failed, null, null, $"Error inesperado: {ex.Message}", DateTimeOffset.Now, attempts);
         }
@@ -359,7 +365,7 @@ public sealed class SyncService : IAsyncDisposable
     {
         _life.Cancel();
         _queue.Writer.TryComplete();
-        try { await _worker; } catch (OperationCanceledException) { }
+        await _worker;
     }
 }
 

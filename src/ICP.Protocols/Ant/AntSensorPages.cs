@@ -21,6 +21,16 @@ public static class AntPowerPages
         return new AntPowerOnly(p[1], balance, p[3] == 0xFF ? null : p[3],
             BinaryPrimitives.ReadUInt16LittleEndian(p[4..6]), BinaryPrimitives.ReadUInt16LittleEndian(p[6..8]));
     }
+
+    /// <summary>La página que daría esos datos (el ANT+ del teléfono los entrega ya descifrados).</summary>
+    public static byte[] PowerOnly(AntPowerOnly d)
+    {
+        byte balance = d.Balance is { } b ? (byte)(b.Percent & 0x7F | (b.RightKnown ? 0x80 : 0)) : (byte)0xFF;
+        byte[] p = [PowerOnlyPage, d.EventCount, balance, d.Cadence ?? 0xFF, 0, 0, 0, 0];
+        BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(4), d.AccumulatedPower);
+        BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(6), d.InstantaneousPower);
+        return p;
+    }
 }
 
 /// <summary>Perfil ANT+ Heart Rate (tipo 120): la FC calculada va en el byte 7 de todas las páginas.</summary>
@@ -34,6 +44,8 @@ public static class AntHeartRatePages
         if (p.Length != 8) throw new ArgumentException("Una página ANT ocupa 8 bytes.");
         return p[7] == 0 ? null : p[7];
     }
+
+    public static byte[] HeartRate(byte bpm) => [0, 0, 0, 0, 0, 0, 0, bpm];
 }
 
 /// <summary>Constantes del perfil FE-C por ANT+.</summary>

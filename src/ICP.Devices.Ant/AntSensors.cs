@@ -11,7 +11,7 @@ namespace ICP.Devices.Ant;
 /// </summary>
 public abstract class AntSensor : ISensor, IAntChannelUser
 {
-    private readonly AntRadio _radio;
+    private readonly IAntRadio _radio;
     private readonly object _sync = new();
     private readonly Queue<DateTimeOffset> _recent = new();
     private TaskCompletionSource _firstData = NewTcs();
@@ -19,7 +19,7 @@ public abstract class AntSensor : ISensor, IAntChannelUser
     private DateTimeOffset _lastAt;
     private bool _attached, _everConnected;
 
-    protected AntSensor(AntRadio radio, ushort number, string name, DeviceKind kind, IReadOnlySet<Metric> provides)
+    protected AntSensor(IAntRadio radio, ushort number, string name, DeviceKind kind, IReadOnlySet<Metric> provides)
     {
         _radio = radio;
         Number = number;
@@ -41,8 +41,8 @@ public abstract class AntSensor : ISensor, IAntChannelUser
     public Func<DateTimeOffset> Clock { get; init; } = () => DateTimeOffset.Now;
     public TimeSpan SilenceTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
-    protected AntStick? Stick { get; private set; }
-    protected byte Channel { get; private set; }
+    /// <summary>Manda una página por el canal abierto; null si no hay canal.</summary>
+    protected Func<byte[], CancellationToken, Task<bool>>? Send { get; private set; }
 
     public SignalQuality Quality
     {
@@ -95,18 +95,16 @@ public abstract class AntSensor : ISensor, IAntChannelUser
         SetState(ConnectionState.Disconnected);
     }
 
-    void IAntChannelUser.ChannelUp(AntStick stick, byte ch)
+    void IAntChannelUser.ChannelUp(Func<byte[], CancellationToken, Task<bool>> send)
     {
-        Stick = stick;
-        Channel = ch;
+        Send = send;
         LastError = null;
         if (State is not ConnectionState.Connected) SetState(_everConnected ? ConnectionState.Reconnecting : ConnectionState.Searching);
-        OnChannelUp();
     }
 
     void IAntChannelUser.ChannelDown()
     {
-        Stick = null;
+        Send = null;
         if (_attached && State == ConnectionState.Connected) { LastError = "Se perdió la llave ANT+."; SetState(ConnectionState.Lost); }
     }
 
@@ -119,7 +117,6 @@ public abstract class AntSensor : ISensor, IAntChannelUser
             LastError = "Señal perdida: buscando el dispositivo.";
             SetState(ConnectionState.Reconnecting);
         }
-        else if (ev == AntMsg.EvTransferTxFailed || ev == AntMsg.EvTransferTxCompleted) { /* lo atiende quien envió */ }
     }
 
     void IAntChannelUser.OnPage(byte[] page, AntDeviceId? id, sbyte? rssi)
@@ -162,7 +159,6 @@ public abstract class AntSensor : ISensor, IAntChannelUser
     }
 
     protected abstract void OnPage(ReadOnlySpan<byte> page);
-    protected virtual void OnChannelUp() { }
     protected virtual void OnConnected() { }
 
     protected void Emit(Metric metric, double value) =>
@@ -179,7 +175,7 @@ public abstract class AntSensor : ISensor, IAntChannelUser
 }
 
 /// <summary>Potenciómetro ANT+ (perfil Bicycle Power): página 0x10 con potencia, cadencia y balance.</summary>
-public sealed class AntPowerMeter(AntRadio radio, ushort number, string name)
+public sealed class AntPowerMeter(IAntRadio radio, ushort number, string name)
     : AntSensor(radio, number, name, DeviceKind.PowerMeter, new HashSet<Metric> { Metric.Power, Metric.Cadence, Metric.PedalBalance })
 {
     private byte? _lastEvent;
@@ -199,7 +195,7 @@ public sealed class AntPowerMeter(AntRadio radio, ushort number, string name)
 }
 
 /// <summary>Banda de pulso ANT+: la frecuencia va en el byte 7 de todas las páginas.</summary>
-public sealed class AntHeartRateMonitor(AntRadio radio, ushort number, string name)
+public sealed class AntHeartRateMonitor(IAntRadio radio, ushort number, string name)
     : AntSensor(radio, number, name, DeviceKind.HeartRateMonitor, new HashSet<Metric> { Metric.HeartRate })
 {
     protected override void OnPage(ReadOnlySpan<byte> page)
@@ -214,16 +210,13 @@ public sealed class AntHeartRateMonitor(AntRadio radio, ushort number, string na
 /// </summary>
 public sealed class AntFecTrainer : AntSensor, IControllableTrainer
 {
-    private readonly SemaphoreSlim _wake = new(0, int.MaxValue);
-    private readonly object _cmdLock = new();
+    private readonly FecControl _fec;
     private CancellationTokenSource? _pump;
-    private byte[][]? _control;
-    private byte[]? _rider;
-    private bool _controlDirty, _riderDirty, _askCaps;
 
-    public AntFecTrainer(AntRadio radio, ushort number, string name)
+    public AntFecTrainer(IAntRadio radio, ushort number, string name)
         : base(radio, number, name, DeviceKind.SmartTrainer, new HashSet<Metric> { Metric.Power, Metric.Cadence, Metric.Speed })
     {
+        _fec = new FecControl(Emit);
         StateChanged += s =>
         {
             if (s == ConnectionState.Connected) StartPump();
@@ -231,126 +224,33 @@ public sealed class AntFecTrainer : AntSensor, IControllableTrainer
         };
     }
 
-    public TrainerCapabilities? Capabilities { get; private set; }
-    public FecCommandStatus? LastCommandStatus { get; private set; }
-    public bool NeedsCalibration { get; private set; }
-    public FeState? EquipmentState { get; private set; }
-    public double? TargetWatts { get; private set; }
+    public TrainerCapabilities? Capabilities => _fec.Capabilities;
+    public double? TargetWatts => _fec.TargetWatts;
 
     /// <summary>Páginas que el rodillo confirmó (diagnóstico y pruebas).</summary>
     public event Action<byte[]>? PageWritten;
 
-    protected override void OnConnected()
-    {
-        lock (_cmdLock) { _controlDirty = _control is not null; _riderDirty = _rider is not null; _askCaps = Capabilities is null; }
-        _wake.Release();
-    }
+    protected override void OnConnected() => _fec.Connected();
 
     private void StartPump()
     {
         if (_pump is { IsCancellationRequested: false }) return;
         _pump = new CancellationTokenSource();
         var ct = _pump.Token;
-        _ = Task.Run(async () =>
-        {
-            while (!ct.IsCancellationRequested)
-            {
-                if (State == ConnectionState.Connected) await FlushAsync(ct);
-                try { await _wake.WaitAsync(TimeSpan.FromSeconds(1), ct); } catch (OperationCanceledException) { return; }
-            }
-        });
-    }
-
-    private async Task FlushAsync(CancellationToken ct)
-    {
-        byte[][]? control = null;
-        byte[]? rider = null;
-        bool caps;
-        lock (_cmdLock)
-        {
-            if (_riderDirty) rider = _rider;
-            if (_controlDirty) control = _control;
-            caps = _askCaps;
-        }
-        try
-        {
-            if (caps && await SendAsync(FecPages.Request(FecPages.CapabilitiesPage), ct)) lock (_cmdLock) _askCaps = false;
-            if (rider is not null && await SendAsync(rider, ct))
-                lock (_cmdLock) if (ReferenceEquals(rider, _rider)) _riderDirty = false;
-            if (control is not null)
-            {
-                bool all = true;
-                foreach (var page in control) all &= await SendAsync(page, ct);
-                if (all) lock (_cmdLock) if (ReferenceEquals(control, _control)) _controlDirty = false;
-            }
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception) { /* llave perdida: se reintenta al volver */ }
+        _ = Task.Run(() => _fec.PumpAsync(page => SendAsync(page, ct), ct));
     }
 
     private async Task<bool> SendAsync(byte[] page, CancellationToken ct)
     {
-        if (Stick is not { } stick) return false;
-        bool ok = await stick.SendAcknowledgedAsync(Channel, page, ct);
+        if (State != ConnectionState.Connected || Send is not { } send) return false;
+        bool ok = await send(page, ct);
         if (ok) PageWritten?.Invoke(page);
         return ok;
     }
 
-    private Task SetControl(params byte[][] pages)
-    {
-        lock (_cmdLock) { _control = pages; _controlDirty = true; }
-        _wake.Release();
-        return Task.CompletedTask;
-    }
+    public Task SetTargetPowerAsync(double watts, CancellationToken ct) => _fec.SetTargetPower(watts);
+    public Task SetSimulationAsync(SimParams p, CancellationToken ct) => _fec.SetSimulation(p);
+    public Task SetRiderAsync(double riderKg, double bikeKg, CancellationToken ct) => _fec.SetRider(riderKg, bikeKg);
 
-    public Task SetTargetPowerAsync(double watts, CancellationToken ct)
-    {
-        TargetWatts = Math.Round(Math.Clamp(watts, 0, 4000));
-        return SetControl(FecPages.TargetPower(TargetWatts.Value));
-    }
-
-    public Task SetSimulationAsync(SimParams p, CancellationToken ct)
-    {
-        TargetWatts = null;
-        return SetControl(FecPages.WindResistance(p.CwKgPerM, p.WindKmh, p.Drafting), FecPages.TrackResistance(p.GradePercent, p.Crr));
-    }
-
-    public Task SetResistanceAsync(double fraction, CancellationToken ct)
-    {
-        TargetWatts = null;
-        return SetControl(FecPages.BasicResistance(fraction));
-    }
-
-    public Task SetRiderAsync(double riderKg, double bikeKg, CancellationToken ct)
-    {
-        lock (_cmdLock) { _rider = FecPages.UserConfiguration(riderKg, bikeKg); _riderDirty = true; }
-        _wake.Release();
-        return Task.CompletedTask;
-    }
-
-    protected override void OnPage(ReadOnlySpan<byte> page)
-    {
-        switch (page[0])
-        {
-            case FecPages.GeneralFeDataPage:
-                var g = FecPages.DecodeGeneral(page);
-                EquipmentState = g.State;
-                if (g.SpeedMps is { } v) Emit(Metric.Speed, v);
-                break;
-            case FecPages.SpecificTrainerDataPage:
-                var t = FecPages.DecodeTrainer(page);
-                EquipmentState = t.State;
-                NeedsCalibration = t.NeedsCalibration;
-                if (t.InstantaneousPower is { } w) Emit(Metric.Power, w);
-                if (t.Cadence is { } c) Emit(Metric.Cadence, c);
-                break;
-            case FecPages.CapabilitiesPage:
-                var caps = FecPages.DecodeCapabilities(page);
-                Capabilities = new TrainerCapabilities(caps.TargetPower, caps.Simulation, caps.BasicResistance, caps.MaxResistanceNewtons);
-                break;
-            case FecPages.CommandStatusPage:
-                LastCommandStatus = FecPages.DecodeCommandStatus(page);
-                break;
-        }
-    }
+    protected override void OnPage(ReadOnlySpan<byte> page) => _fec.OnPage(page);
 }

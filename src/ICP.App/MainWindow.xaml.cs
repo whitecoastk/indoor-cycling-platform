@@ -29,7 +29,22 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Loaded += async (_, _) => await InitAsync();
-        Closing += async (_, _) => await _service.DisposeAsync();
+        Closing += OnClosing;
+    }
+
+    private bool _closing, _canClose;
+
+    /// <summary>La ventana espera a que la actividad en curso quede guardada y los sensores se suelten.</summary>
+    private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_canClose) return;
+        e.Cancel = true;
+        if (_closing) return;
+        _closing = true;
+        try { await _service.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)); }
+        catch (Exception) { } // se cierra igual: queda la copia de la actividad
+        _canClose = true;
+        _ = Dispatcher.InvokeAsync(Close);
     }
 
     private async Task InitAsync()

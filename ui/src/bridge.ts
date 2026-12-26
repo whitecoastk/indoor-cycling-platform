@@ -1,5 +1,5 @@
-// Puente con el núcleo .NET. Dentro de la app usa WebView2 (postMessage);
-// en el navegador de desarrollo, un WebSocket a /bridge (servidor `icp ui`).
+// Puente con el núcleo .NET. En la app de Windows usa WebView2 (postMessage); en el teléfono,
+// la ventana web de MAUI; en el navegador de desarrollo, un WebSocket a /bridge (servidor `icp ui`).
 
 import { t } from './i18n';
 type Listener = (data: unknown) => void;
@@ -14,7 +14,10 @@ interface WebViewBridge {
   addEventListener(type: 'message', cb: (e: { data: unknown }) => void): void;
 }
 
-const webview = (window as unknown as { chrome?: { webview?: WebViewBridge } }).chrome?.webview;
+const host = window as unknown as { chrome?: { webview?: WebViewBridge }; HybridWebView?: { SendRawMessage(msg: string): void } };
+const webview = host.chrome?.webview;
+/** Teléfono o tablet: MAUI sirve la interfaz desde esta dirección reservada. */
+const phone = location.hostname === '0.0.0.1';
 
 let nextId = 1;
 const pending = new Map<number, Pending>();
@@ -51,7 +54,19 @@ function connectSocket(): Promise<void> {
   });
 }
 
-if (webview) {
+function connectPhone(): Promise<void> {
+  window.addEventListener('HybridWebViewMessageReceived', (e) => receive((e as CustomEvent<{ message: string }>).detail.message));
+  return new Promise((resolve) => {
+    const s = document.createElement('script'); // lo pone MAUI; no vale import(): lo sirve como JSON
+    s.src = '/_framework/hybridwebview.js';
+    s.onload = () => resolve();
+    document.head.append(s);
+  });
+}
+
+if (phone) {
+  ready = connectPhone();
+} else if (webview) {
   webview.addEventListener('message', (e) => receive(e.data));
   ready = Promise.resolve();
 } else {
@@ -59,7 +74,8 @@ if (webview) {
 }
 
 export const bridge = {
-  inApp: !!webview,
+  inApp: phone || !!webview,
+  phone,
 
   async request<T = unknown>(type: string, payload?: unknown): Promise<T> {
     await ready;
@@ -67,7 +83,8 @@ export const bridge = {
     const msg = JSON.stringify({ id, type, payload });
     return new Promise<T>((resolve, reject) => {
       pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
-      if (webview) webview.postMessage(msg);
+      if (phone) host.HybridWebView!.SendRawMessage(msg);
+      else if (webview) webview.postMessage(msg);
       else socket!.send(msg);
     });
   },

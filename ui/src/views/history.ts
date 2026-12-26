@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { bridge } from '../bridge';
 import { store } from '../store';
 import { icon } from '../icons';
 import { clock, date, escapeHtml, num } from '../format';
@@ -11,7 +12,7 @@ export function renderHistory(root: HTMLElement) {
     <div class="page history">
       <header class="page-head">
         <h1>${t('Historial')}</h1>
-        <p class="lede">${t('Archivos FIT en <code>{0}</code>', `${escapeHtml(s.dataDir)}\\activities`)}</p>
+        ${bridge.phone ? '' : `<p class="lede">${t('Archivos FIT en <code>{0}</code>', `${escapeHtml(s.dataDir)}\\activities`)}</p>`}
       </header>
       ${h.length ? `
       <section class="panel flush">
@@ -26,12 +27,12 @@ export function renderHistory(root: HTMLElement) {
               <tr>
                 <td class="nowrap">${date(e.startedAt)}</td>
                 <td>${escapeHtml(t(e.name))} ${e.simulated ? `<span class="tag sim">${t('Simulado')}</span>` : ''}</td>
-                <td class="n">${clock(e.durationSeconds)}</td>
-                <td class="n">${num(e.distanceM / 1000, 1)} km</td>
-                <td class="n">${num(e.avgPower)} W</td>
-                <td class="n">${num(e.normalizedPower)} W</td>
-                <td class="n">${num(e.tss)}</td>
-                <td class="n">${num(e.avgHeartRate)}</td>
+                <td class="n" data-label="${t('Tiempo')}">${clock(e.durationSeconds)}</td>
+                <td class="n" data-label="${t('Distancia')}">${num(e.distanceM / 1000, 1)} km</td>
+                <td class="n" data-label="${t('Media')}">${num(e.avgPower)} W</td>
+                <td class="n" data-label="NP">${num(e.normalizedPower)} W</td>
+                <td class="n" data-label="TSS">${num(e.tss)}</td>
+                <td class="n" data-label="${t('FC')}">${num(e.avgHeartRate)}</td>
                 <td>${e.fitValid ? `<span class="fit ok" title="${escapeHtml(e.fitPath)}">${icon('fit')} ${t('Válido')}</span>` : `<span class="fit bad">${icon('warn')} ${t('Revisar')}</span>`}</td>
                 <td class="uploads">${uploadControls(e, s.sync)}</td>
               </tr>`).join('')}

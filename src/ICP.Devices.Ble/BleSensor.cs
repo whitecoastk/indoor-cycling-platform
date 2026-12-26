@@ -154,7 +154,6 @@ public abstract class BleSensor : ISensor
             catch (Exception) { break; } // se pidió desconectar
             finally
             {
-                await OnLinkClosedAsync();
                 try { await link.DisposeAsync(); } catch { /* el enlace ya estaba roto */ }
             }
 
@@ -185,8 +184,6 @@ public abstract class BleSensor : ISensor
 
     /// <summary>Trabajo mientras dure la conexión (p. ej. reenviar órdenes al rodillo).</summary>
     protected virtual Task RunWhileConnectedAsync(IGattLink link, CancellationToken ct) => Task.Delay(Timeout.Infinite, ct);
-
-    protected virtual Task OnLinkClosedAsync() => Task.CompletedTask;
 
     /// <summary>Llamar con cada notificación recibida (vigila el silencio y la calidad).</summary>
     protected void MarkReceived()

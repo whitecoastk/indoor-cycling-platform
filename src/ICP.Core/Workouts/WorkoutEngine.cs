@@ -28,8 +28,6 @@ public sealed class WorkoutEngine
     public IReadOnlyList<WorkoutStep> Steps => _steps;
     public int TotalSeconds { get; }
 
-    public int StepStartSecond(int index) => _startSecond[index];
-
     public WorkoutPosition PositionAt(double elapsedSeconds, double ftp)
     {
         if (elapsedSeconds >= TotalSeconds)

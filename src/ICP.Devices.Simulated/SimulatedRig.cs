@@ -125,12 +125,5 @@ public sealed class SimulatedTrainer : SimulatedSensor, IControllableTrainer
         return Task.CompletedTask;
     }
 
-    public Task SetResistanceAsync(double fraction, CancellationToken ct)
-    {
-        ErgTargetWatts = null;
-        CommandLog.Add($"RES {fraction:P0}");
-        return Task.CompletedTask;
-    }
-
     public Task SetRiderAsync(double riderKg, double bikeKg, CancellationToken ct) => Task.CompletedTask;
 }

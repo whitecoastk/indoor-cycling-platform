@@ -13,9 +13,9 @@ public class FitWriterTests
     public static ActivityData Sample(bool withPause = true)
     {
         var s = new ActivitySession(250) { WorkoutName = "Prueba" };
-        s.AddDevice(new DeviceDescriptor("ant:11:10001", "Thinkrider X2 Max", DeviceKind.SmartTrainer, Transport.Ant, "Thinkrider"));
-        s.AddDevice(new DeviceDescriptor("ant:0B:20002", "Magene PES P515", DeviceKind.PowerMeter, Transport.Ant, "Magene"));
-        s.AddDevice(new DeviceDescriptor("ble:D6:31:CA:B7:47:BD", "Banda Magene", DeviceKind.HeartRateMonitor, Transport.Ble, "Magene"));
+        s.AddDevice(new DeviceDescriptor("ant:11:10001", "Thinkrider X2 Max", DeviceKind.SmartTrainer, Transport.Ant));
+        s.AddDevice(new DeviceDescriptor("ant:0B:20002", "Magene PES P515", DeviceKind.PowerMeter, Transport.Ant));
+        s.AddDevice(new DeviceDescriptor("ble:D6:31:CA:B7:47:BD", "Banda Magene", DeviceKind.HeartRateMonitor, Transport.Ble));
         s.Start(T0);
         double dist = 0;
         int sec = 0;

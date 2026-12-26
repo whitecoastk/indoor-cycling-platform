@@ -24,6 +24,15 @@ itself stays under Garmin's license and is not covered by the GNU GPL; the GPL
 applies only to the code of this project. Anyone who uses or redistributes the
 FIT SDK must accept Garmin's license (https://developer.garmin.com/fit/download/).
 
+## Additional permission under GNU GPL version 3 section 7 (ANT+ Android library)
+
+If you modify this program, or any covered work, by linking or combining it with
+the ANT+ Plugin Library for Android (`antpluginlib`, or a modified version of it),
+the licensors of this program grant you additional permission to convey the
+resulting work. The library itself stays under the ANT+ Shared Source License
+(Garmin Canada / Dynastream Innovations) and is not covered by the GNU GPL; the GPL
+applies only to the code of this project.
+
 ## Third-party components
 
 Not included in this repository; downloaded by the package managers at build time.
@@ -31,6 +40,7 @@ Not included in this repository; downloaded by the package managers at build tim
 | Component | License |
 |---|---|
 | Garmin FIT SDK (`Garmin.FIT.Sdk`) | FIT Protocol License Agreement (Garmin) — see the exception above |
+| ANT+ Plugin Library for Android 3.9.0 (`antpluginlib`, phone app only; [ANT-Android-SDKs](https://github.com/ant-wireless/ANT-Android-SDKs)) | ANT+ Shared Source License (Garmin Canada / Dynastream Innovations), closed source — see the exception above |
 | Microsoft WebView2 SDK | BSD-3-Clause style (Microsoft) |
 | three.js | MIT |
 | Lucide icons | ISC |
@@ -51,6 +61,15 @@ request, from the public Overpass API. They are © OpenStreetMap contributors an
 available under the Open Database License (ODbL); the app shows that credit while
 they are on screen. No map data is included in this repository.
 
+## Textures (Poly Haven)
+
+The textures in `ui/public/tex` (ground, sand, rock, bark, leaves, roof tiles, wood, stone, asphalt,
+brick, concrete, paving and sky) are reduced versions of assets from [Poly Haven](https://polyhaven.com), which
+releases them under CC0 1.0 (public domain). `tools/texturas-bosque.py` lists each source
+asset and rebuilds the files; the palm, banana and cactus textures are drawn by that script.
+The plants, houses, lighthouse, temple, rock formations, bridge, lake and sea are this
+project's own geometry, built in code.
+
 ## Workout files (ZWO)
 
 The app can import `.zwo` workout files that the user already has. ZWO is a plain
@@ -64,6 +83,8 @@ prohibit redistributing source code that contains it. This repository never
 contains it. The official release `.exe` is built with the key included by the
 maintainer, who is an ANT+ Adopter. If you build the app yourself, obtain your own
 key by registering as an ANT+ Adopter and enter it in the app (see the README).
+The Android app doesn't contain or need the key: Garmin's own ANT+ services on the
+phone handle the radio.
 
 ## Trademarks
 

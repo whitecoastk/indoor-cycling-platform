@@ -7,6 +7,7 @@ import { clock, escapeHtml, num, NO_DATA, powerZone } from '../format';
 import { flash, navigate } from '../main';
 import type { AppState, RideSummary, RideTick, WorkoutInfo } from '../types';
 import { createWorld, type World } from '../world/world';
+import { isHd } from '../world/quality';
 import { ensureRoute } from './routepicker';
 import { elevationPath, nextClimb, routeById } from '../world/route';
 import { lookFromAvatar } from '../world/rider';
@@ -29,6 +30,7 @@ export function renderRide(root: HTMLElement): () => void {
   root.innerHTML = `
     <div class="hud" data-display="${s.profile.display}">
       <canvas class="world-canvas" id="world" aria-hidden="true"></canvas>
+      <p class="world-wait" id="world-wait">${t('Cargando…')}</p>
       <span class="osm-credit" id="osm-credit" hidden>© OpenStreetMap contributors</span>
       <div class="hud-bar">
         <span class="hud-title">${escapeHtml(workout ? t(workout.name) : t('Paseo libre'))}</span>
@@ -100,7 +102,7 @@ export function renderRide(root: HTMLElement): () => void {
           <div class="grade-ctl" id="grade-ctl">
             <button class="btn" data-grade="-1" aria-label="${t('Bajar pendiente')}">${icon('minus')}</button>
             <button class="btn" data-grade="1" aria-label="${t('Subir pendiente')}">${icon('plus')}</button>
-            <span class="muted small">${t('Teclas ↓ ↑')}</span>
+            <span class="muted small keys-hint">${t('Teclas ↓ ↑')}</span>
           </div>`}
       </section>
 
@@ -173,9 +175,13 @@ export function renderRide(root: HTMLElement): () => void {
     if (!routeChecked) {
       // Las rutas importadas se cargan del núcleo antes de construir el mundo (p. ej. al recargar).
       routeChecked = true;
+      hud.classList.add('has-world'); // desde ya, para que los datos no cambien de sitio cuando el mundo termine de cargar
       void ensureRoute(wanted).then((ok) => {
         if (!ok) flash(t('Esa ruta importada ya no existe; se usa la isla.'), 'error');
-        if (!world && localStorage.getItem('icp.world') !== 'off') startWorld();
+        // Construir el mundo bloquea la página (segundos en un celular): antes se dibujan los datos.
+        requestAnimationFrame(() => setTimeout(() => {
+          if (!world && canvas.isConnected && localStorage.getItem('icp.world') !== 'off') startWorld();
+        }));
       });
       return;
     }
@@ -185,15 +191,18 @@ export function renderRide(root: HTMLElement): () => void {
         name: s.profile.name, reducedMotion: reduced,
         routeId: st.ride?.routeId ?? st.world?.routeId,
         look: st.world ? lookFromAvatar(st.world.avatar) : undefined,
-        ftp, weightKg: s.profile.weightKg,
+        ftp, weightKg: s.profile.weightKg, hd: isHd(),
       });
     } catch {
       world = null;
+      hud.classList.remove('has-world');
+      canvas.hidden = true;
       flash(t('No se pudo iniciar el mundo 3D en este equipo; el entrenamiento sigue igual.'), 'error');
       return;
     }
     world.onEvent = (e) => notice(e === 'summit' ? t('¡Cima conquistada!') : `${t('Vuelta {0} completada', world!.position.lap)}`);
     hud.classList.add('has-world');
+    $('#world-wait').hidden = true;
     canvas.hidden = false;
     $('#osm-credit').hidden = !routeById(store.get().ride?.routeId ?? store.get().world?.routeId).osm; // atribución que pide la licencia ODbL
     $('#pacer-wrap').hidden = false;
@@ -203,6 +212,7 @@ export function renderRide(root: HTMLElement): () => void {
     drawElevation();
     const last = store.get().ride?.last;
     if (last) feedWorld(last);
+    syncWorldUi(); // el mundo arranca después de leer la ruta: hay que avisar cuando ya está
   }
   function stopWorld() {
     world?.dispose(); world = null;
@@ -215,8 +225,7 @@ export function renderRide(root: HTMLElement): () => void {
   function toggleWorld() {
     if (world) { stopWorld(); localStorage.setItem('icp.world', 'off'); }
     else { localStorage.setItem('icp.world', 'on'); startWorld(); }
-    $('#world-toggle').setAttribute('aria-pressed', String(!!world));
-    syncGradeUi();
+    syncWorldUi();
   }
   function feedWorld(tk: RideTick) {
     world?.input({ distanceM: tk.distanceKm * 1000, speedKmh: tk.speedKmh, cadence: tk.cadence, power: tk.power3s, ftp, paused: tk.state === 'paused' });
@@ -264,7 +273,8 @@ export function renderRide(root: HTMLElement): () => void {
     const g = Math.round(here.grade * 2) / 2;
     if (g !== sentGrade) { sentGrade = g; grade = g; act('ride.grade', { grade: g }); }
   }
-  function syncGradeUi() {
+  function syncWorldUi() {
+    $('#world-toggle').setAttribute('aria-pressed', String(!!world));
     if (workout) return;
     const auto = follow && !!world;
     $('#grade-ctl').hidden = auto;
@@ -387,7 +397,7 @@ export function renderRide(root: HTMLElement): () => void {
     const pauseBtn = $('#pause');
     pauseBtn.innerHTML = paused ? `${icon('play')}<span>${t('Reanudar')}</span>` : `${icon('pause')}<span>${t('Pausar')}</span>`;
 
-    if (tk.notice && tk.notice !== lastNotice) notice(tk.notice);
+    if (tk.notice && tk.notice !== lastNotice) notice(t(tk.notice));
     lastNotice = tk.notice ?? lastNotice;
     drawCharts(tk);
   }
@@ -433,6 +443,7 @@ export function renderRide(root: HTMLElement): () => void {
     localStorage.setItem('icp.pacer', String(v));
     world?.setPacer(v || null);
     draftTick();
+    (e.target as HTMLElement).blur();
   });
   root.querySelectorAll<HTMLButtonElement>('[data-grade]').forEach((b) =>
     b.addEventListener('click', () => changeGrade(Number(b.dataset.grade))));
@@ -457,10 +468,27 @@ export function renderRide(root: HTMLElement): () => void {
   $('#fs').addEventListener('click', toggleFullscreen);
   $('#world-toggle').addEventListener('click', toggleWorld);
   const followBox = root.querySelector<HTMLInputElement>('#follow-route');
-  followBox?.addEventListener('change', () => { follow = followBox.checked; sentGrade = null; syncGradeUi(); });
+  followBox?.addEventListener('change', () => { follow = followBox.checked; sentGrade = null; syncWorldUi(); });
   if (localStorage.getItem('icp.world') !== 'off') startWorld(); else canvas.hidden = true;
-  $('#world-toggle').setAttribute('aria-pressed', String(!!world));
-  syncGradeUi();
+  syncWorldUi();
+
+  // Sobre el mundo, los botones y los datos secundarios se van a los 3 s de no tocar nada (`.idle` en el CSS).
+  let idleTimer = 0, wokeAt = 0;
+  function wake(e?: Event) {
+    // Con el dedo, el primer toque solo los muestra: si salieran antes de soltarlo, se pulsaría el que quedara debajo.
+    if (e instanceof PointerEvent && e.type !== 'click' && e.pointerType !== 'mouse' && hud.classList.contains('idle')) return;
+    hud.classList.remove('idle');
+    wokeAt = performance.now();
+    clearTimeout(idleTimer);
+    idleTimer = window.setTimeout(sleep, 3000);
+  }
+  function sleep() {
+    const busy = hud.querySelector('.holding, details[open]') || (performance.now() - wokeAt < 15000 && hud.querySelector(':focus-visible, select:focus'));
+    if (busy) idleTimer = window.setTimeout(sleep, 1000); else hud.classList.add('idle');
+  }
+  const WAKE = ['pointermove', 'pointerdown', 'click', 'keydown'] as const;
+  WAKE.forEach((ev) => window.addEventListener(ev, wake));
+  wake();
 
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input, textarea, select')) return;
@@ -489,7 +517,13 @@ export function renderRide(root: HTMLElement): () => void {
     }).catch(() => {});
   }
 
-  return () => { off(); window.removeEventListener('keydown', onKey); clearInterval(routeTimer); world?.dispose(); };
+  return () => {
+    // El botón de pantalla completa solo está aquí: si se quedara puesta al salir, no habría cómo quitarla.
+    if (bridge.inApp) act('app.fullscreen', { on: false });
+    else if (document.fullscreenElement) void document.exitFullscreen();
+    off(); window.removeEventListener('keydown', onKey); WAKE.forEach((ev) => window.removeEventListener(ev, wake)); clearTimeout(idleTimer); clearInterval(routeTimer);
+    stopWorld(); // también quita el rebufo: sin mundo nadie lo actualiza
+  };
 }
 
 /** Botón que solo actúa tras mantenerlo pulsado 1,5 s (ratón, táctil o Intro/espacio). */
@@ -505,5 +539,6 @@ function holdButton(btn: HTMLElement, action: () => void, ms = 1500) {
   btn.addEventListener('pointerdown', start);
   btn.addEventListener('keydown', start);
   ['pointerup', 'pointerleave', 'pointercancel', 'keyup', 'blur'].forEach((ev) => btn.addEventListener(ev, cancel));
+  btn.addEventListener('contextmenu', (e) => e.preventDefault()); // en Android, mantener el dedo abre un menú y corta la pulsación
   btn.addEventListener('click', (e) => e.preventDefault());
 }

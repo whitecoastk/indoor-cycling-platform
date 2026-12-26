@@ -146,6 +146,33 @@ public class SyncTests
         Assert.Equal(3, log[entry.Id]["intervals"].Attempts);
     }
 
+    [Fact]
+    public async Task ReintentarAMano_EmpiezaLaCuentaDeNuevo()
+    {
+        var (store, entry) = StoreWithActivity();
+        store.WriteJson("uploads.json", new Dictionary<string, Dictionary<string, UploadRecord>>
+            { [entry.Id] = new() { ["intervals"] = new(UploadState.Failed, null, null, "sin red", DateTimeOffset.Now, 8) } });
+        int posts = 0;
+        var http = new FakeHttp();
+        http.Reply = (req, _) => req.Method == HttpMethod.Get ? Json(HttpStatusCode.OK, """{"name":"B"}""")
+            : ++posts == 1 ? throw new HttpRequestException("sin red") : Json(HttpStatusCode.Created, """{"activities":[{"id":"i1"}]}""");
+        await using var sync = new SyncService(store, new MemorySecrets(), http) { Backoff = _ => TimeSpan.FromMilliseconds(30) };
+        await sync.SaveIntervalsAsync("i42", "k", true);
+        sync.Upload(entry.Id, "intervals");
+        for (int i = 0; i < 100 && posts < 2; i++) await Task.Delay(30);
+        Assert.Equal(2, posts); // antes, con los 8 intentos ya gastados, un solo fallo la daba por perdida
+    }
+
+    [Fact]
+    public async Task Strava_DesconectarSinRespuesta_BorraIgualLosPermisos()
+    {
+        var (sync, http, secrets, _) = await StravaReady(expiresAt: 9999999999);
+        http.Reply = (_, _) => throw new TaskCanceledException("tiempo agotado");
+        await sync.DisconnectStravaAsync();
+        Assert.Null(secrets.Get("strava-tokens"));
+        await sync.DisposeAsync();
+    }
+
     private static async Task<(SyncService sync, FakeHttp http, MemorySecrets secrets, HistoryEntry entry)> StravaReady(long expiresAt)
     {
         var (store, entry) = StoreWithActivity();

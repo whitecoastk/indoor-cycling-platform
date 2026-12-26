@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace ICP.Core.Devices;
 
 public enum Role { Power, Cadence, Speed, HeartRate, ControllableTrainer }
@@ -10,8 +12,6 @@ public sealed class DeviceRoles
 {
     private readonly Dictionary<Role, string> _assigned = new();
 
-    public event Action<Role, string?>? Changed;
-
     public string? this[Role role] => _assigned.GetValueOrDefault(role);
 
     public IReadOnlyDictionary<Role, string> All => _assigned;
@@ -20,7 +20,6 @@ public sealed class DeviceRoles
     {
         if (deviceId is null) _assigned.Remove(role);
         else _assigned[role] = deviceId;
-        Changed?.Invoke(role, deviceId);
     }
 
     /// <summary>¿Debe usarse esta muestra para su métrica según las asignaciones?</summary>
@@ -37,7 +36,7 @@ public sealed class DeviceRoles
 /// <summary>Último valor recibido por métrica (solo de las fuentes asignadas), con caducidad.</summary>
 public sealed class LiveValues(DeviceRoles roles)
 {
-    private readonly Dictionary<Metric, Sample> _last = new();
+    private readonly ConcurrentDictionary<Metric, Sample> _last = new(); // cada sensor escribe desde su hilo
 
     public TimeSpan MaxAge { get; init; } = TimeSpan.FromSeconds(3);
 

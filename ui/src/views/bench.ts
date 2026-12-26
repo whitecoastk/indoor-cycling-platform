@@ -9,13 +9,14 @@ import { icon } from '../icons';
 import { escapeHtml, num } from '../format';
 import { flash } from '../main';
 import { createWorld, type World } from '../world/world';
+import { isHd } from '../world/quality';
 import { ROUTES, registerImported, routeById, type ImportedRouteDto } from '../world/route';
 import { ensureRoute } from './routepicker';
 import { lookFromAvatar } from '../world/rider';
 import { summarize, verdict } from '../benchstats';
 
 const WARMUP_S = 4;      // se descarta: el mundo termina de subir texturas y sombras
-const MEASURE_S = 25;    // medición por mapa
+const MEASURE_S = 12;    // medición por mapa
 const BOT_KMH = 36;
 
 export interface BenchScene {
@@ -52,10 +53,7 @@ async function pickScenes(): Promise<{ id: string; name: string }[]> {
     const withOsm = list.find((r) => r.osm) ?? list[0];
     if (withOsm) { const def = registerImported(withOsm); out.push({ id: def.id, name: def.name }); }
   } catch { /* sin rutas importadas */ }
-  for (const id of ['isla', 'barrio', 'selva']) {
-    const def = ROUTES.find((r) => r.id === id);
-    if (def) out.push({ id: def.id, name: def.name });
-  }
+  for (const def of ROUTES) out.push({ id: def.id, name: def.name });
   return out;
 }
 
@@ -104,7 +102,7 @@ export function renderBench(root: HTMLElement, arg?: string): () => void {
     world = createWorld(canvas, {
       name: s.profile.name, reducedMotion: false, routeId: id,
       look: s.world ? lookFromAvatar(s.world.avatar) : undefined,
-      ftp: s.profile.ftpW, weightKg: s.profile.weightKg,
+      ftp: s.profile.ftpW, weightKg: s.profile.weightKg, hd: isHd(), fpsCap: 0, // sin tope: se mide lo que da el equipo
     });
     const w = world;
     const t0 = performance.now();

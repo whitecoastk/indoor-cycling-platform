@@ -108,12 +108,15 @@ function zoneOf(s: EStep): number {
 
 function unitLabel() { return model.unit === 'ftp' ? '% FTP' : 'W'; }
 
+/** El objetivo en la otra unidad: vatios si se escribe en % del FTP, y al revés. */
+function converted(s: EStep) {
+  const c = (v: number) => num(model.unit === 'ftp' ? (v / 100) * ftp() : (v / ftp()) * 100);
+  return `≈ ${c(s.a)}${s.ramp ? `→${c(s.b)}` : ''} ${model.unit === 'ftp' ? 'W' : '%'}`;
+}
+
 function stepRow(s: EStep, path: string, index: string) {
   const free = s.kind === 'freeRide';
-  const hint = free ? '' : model.unit === 'ftp'
-    ? `≈ ${num((s.a / 100) * ftp())}${s.ramp ? `→${num((s.b / 100) * ftp())}` : ''} W`
-    : `≈ ${num((s.a / ftp()) * 100)}${s.ramp ? `→${num((s.b / ftp()) * 100)}` : ''} %`;
-  const max = model.unit === 'ftp' ? 300 : 2000, min = model.unit === 'ftp' ? 20 : 20;
+  const max = model.unit === 'ftp' ? 300 : 2000, min = 20;
   return `
     <li class="ed-step" data-path="${path}">
       <span class="sw z${zoneOf(s)}"></span>
@@ -134,7 +137,7 @@ function stepRow(s: EStep, path: string, index: string) {
           <span class="input-unit"><input data-f="a" type="number" min="${min}" max="${max}" step="${model.unit === 'ftp' ? 1 : 5}" value="${s.a}" aria-label="${s.ramp ? t('Desde') : t('Objetivo')}"><em>${unitLabel()}</em></span>
           ${s.ramp ? `<span class="arrow">→</span><span class="input-unit"><input data-f="b" type="number" min="${min}" max="${max}" step="${model.unit === 'ftp' ? 1 : 5}" value="${s.b}" aria-label="${t('Hasta')}"><em>${unitLabel()}</em></span>` : ''}
         </span>
-        <small class="muted conv" data-conv>${hint}</small>
+        <small class="muted conv" data-conv>${converted(s)}</small>
       </div>`}
       <div class="ed-tools">
         <button type="button" class="icon-btn" data-act="up" title="${t('Subir')}" aria-label="${t('Subir')}">${icon('up')}</button>
@@ -146,7 +149,7 @@ function stepRow(s: EStep, path: string, index: string) {
 }
 
 function blocksHtml() {
-  if (!model.blocks.length) return `<p class="empty">${t('Añade bloques desde la izquierda: calentamiento, zonas, intervalos…')}</p>`;
+  if (!model.blocks.length) return `<p class="empty">${t('Añade bloques del menú: calentamiento, zonas, intervalos…')}</p>`;
   return `<ol class="ed-blocks">${model.blocks.map((b, i) => isRepeat(b) ? `
     <li class="ed-repeat" data-path="${i}">
       <header>
@@ -351,9 +354,7 @@ function build(root: HTMLElement) {
     // Repintar solo la muestra de color y la conversión, sin perder el foco del campo.
     row.querySelector('.sw')!.className = `sw z${zoneOf(s)}`;
     const conv = row.querySelector('[data-conv]');
-    if (conv) conv.textContent = model.unit === 'ftp'
-      ? `≈ ${num((s.a / 100) * ftp())}${s.ramp ? `→${num((s.b / 100) * ftp())}` : ''} W`
-      : `≈ ${num((s.a / ftp()) * 100)}${s.ramp ? `→${num((s.b / ftp()) * 100)}` : ''} %`;
+    if (conv) conv.textContent = converted(s);
     schedulePreview(page);
   });
 

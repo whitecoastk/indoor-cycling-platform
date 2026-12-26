@@ -2,6 +2,8 @@ import { t } from './i18n';
 import type { Step } from './types';
 import { powerZone } from './format';
 
+const peakOf = (steps: Step[], ftp: number) => Math.max(ftp * 1.5, ...steps.map((s) => Math.max(s.startW ?? 0, s.endW ?? 0)));
+
 /**
  * Perfil de un entrenamiento como SVG: un bloque por paso (trapecio si es rampa),
  * con el color de la zona de su objetivo. La altura se escala a max(150 % FTP, pico).
@@ -10,7 +12,7 @@ import { powerZone } from './format';
  */
 export function profileSvg(steps: Step[], ftp: number, opts: { height?: number; id?: string; gap?: boolean } = {}): string {
   const total = steps.reduce((a, s) => a + s.duration, 0) || 1;
-  const peak = Math.max(ftp * 1.5, ...steps.map((s) => Math.max(s.startW ?? 0, s.endW ?? 0)));
+  const peak = peakOf(steps, ftp);
   const h = 100;
   const y = (w: number | undefined) => h - (Math.max(0, w ?? ftp * 0.3) / peak) * h;
   const gap = opts.gap === false ? 0 : Math.max(total / 900, 0);
@@ -28,7 +30,7 @@ export function profileSvg(steps: Step[], ftp: number, opts: { height?: number; 
 
 /** Escala vertical compartida por el perfil y la traza real del HUD. */
 export function profileScale(steps: Step[], ftp: number): (w: number) => number {
-  const peak = Math.max(ftp * 1.5, ...steps.map((s) => Math.max(s.startW ?? 0, s.endW ?? 0)));
+  const peak = peakOf(steps, ftp);
   return (w) => 100 - (Math.min(Math.max(0, w), peak * 1.1) / peak) * 100;
 }
 

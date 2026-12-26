@@ -1,5 +1,5 @@
 import {
-  House, Dumbbell, Bluetooth, History, UserRound, Play, Pause, Flag, Square, Maximize, Minimize,
+  House, Ellipsis, Dumbbell, Bluetooth, History, UserRound, Play, Pause, Flag, Square, Maximize, Minimize,
   Heart, Zap, Timer, ChevronRight, Plus, Minus, TriangleAlert, CircleCheck, Usb, Cpu, Route,
   Download, Monitor, Tv, Laptop, Trash2, Check, Gauge, RotateCcw, FileCheck, CircleDashed, Mountain,
   Radar, CircleOff, Loader, Pencil, Copy, ChevronUp, ChevronDown, Repeat, Save, X, Bike, Map, Dices, Palette, Link, Globe, Building,
@@ -8,7 +8,7 @@ import {
 type IconNode = [string, Record<string, string | number>][];
 
 const ICONS: Record<string, IconNode> = {
-  home: House, workouts: Dumbbell, devices: Bluetooth, history: History, profile: UserRound,
+  home: House, more: Ellipsis, workouts: Dumbbell, devices: Bluetooth, history: History, profile: UserRound,
   play: Play, pause: Pause, lap: Flag, stop: Square, fullscreen: Maximize, exitFullscreen: Minimize,
   heart: Heart, power: Zap, timer: Timer, chevron: ChevronRight, plus: Plus, minus: Minus,
   warn: TriangleAlert, ok: CircleCheck, usb: Usb, sim: Cpu, route: Route, import: Download,

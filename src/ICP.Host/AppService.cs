@@ -29,34 +29,41 @@ public sealed class AppService : IAsyncDisposable
     private readonly CancellationTokenSource _life = new();
     private int _devicesDirty;
 
-    public AppService(DataStore store, IBleRadio? radio = null, AntRadio? ant = null, SyncService? sync = null)
+    public AppService(DataStore store, IBleRadio? radio = null, IAntRadio? ant = null, SyncService? sync = null)
     {
         _store = store;
+        store.RecoverRide();
         _profile = store.LoadProfile();
         _world = store.LoadWorld();
         _library = new WorkoutLibrary(store);
         _library.Reload();
         _devices = new DeviceManager(store, radio, ant);
         _devices.Changed += () => Interlocked.Exchange(ref _devicesDirty, 1);
-        _ = PushDeviceChangesAsync(_life.Token);
         _routes = new RouteLibrary(store.Root);
         _sync = sync ?? new SyncService(store);
         _sync.Changed += () => Interlocked.Exchange(ref _syncDirty, 1);
         _sync.ResumePending();
-        _ = PushSyncChangesAsync(_life.Token);
+        _ = PushChangesAsync(_life.Token);
     }
 
     private int _syncDirty;
-    public SyncService Sync => _sync;
 
-    /// <summary>Avisa a la interfaz de cambios en las subidas (estado de cada actividad, conexiones).</summary>
-    private async Task PushSyncChangesAsync(CancellationToken ct)
+    /// <summary>Hay una actividad en curso.</summary>
+    public bool Riding => _ride is not null;
+
+    /// <summary>Avisa a la interfaz de cambios en los dispositivos y en las subidas, como mucho dos veces por segundo.</summary>
+    private async Task PushChangesAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(400));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
         try
         {
             while (await timer.WaitForNextTickAsync(ct))
-                if (Interlocked.Exchange(ref _syncDirty, 0) == 1) Emit(new { @event = "sync.changed", data = SyncState() });
+                try
+                {
+                    if (Interlocked.Exchange(ref _devicesDirty, 0) == 1) Emit(new { @event = "devices.changed", data = DevicesState() });
+                    if (Interlocked.Exchange(ref _syncDirty, 0) == 1) Emit(new { @event = "sync.changed", data = SyncState() });
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _syncDirty = 1; } // historial ocupado: a la próxima
         }
         catch (OperationCanceledException) { }
     }
@@ -67,22 +74,8 @@ public sealed class AppService : IAsyncDisposable
     public static AppService ForThisPc(DataStore store, IBleRadio ble) =>
         new(store, ble, new AntRadio(() => new LibUsb0Stick(), store.LoadAntKey));
 
-    public DeviceManager Devices => _devices;
-
     /// <summary>Comprueba el Bluetooth y conecta los dispositivos guardados.</summary>
     public Task StartAsync() => _devices.StartAsync();
-
-    /// <summary>Avisa a la interfaz de cambios en los dispositivos, como mucho dos veces por segundo.</summary>
-    private async Task PushDeviceChangesAsync(CancellationToken ct)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(ct))
-                if (Interlocked.Exchange(ref _devicesDirty, 0) == 1) Emit(new { @event = "devices.changed", data = DevicesState() });
-        }
-        catch (OperationCanceledException) { }
-    }
 
     /// <summary>Canal de salida (respuestas y eventos). Lo conecta el anfitrión.</summary>
     public event Action<string>? Send;
@@ -101,7 +94,7 @@ public sealed class AppService : IAsyncDisposable
             object? data = await DispatchAsync(type, req["payload"]);
             Emit(new { id, ok = true, data });
         }
-        catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException or ArgumentException or IOException or NotSupportedException)
+        catch (Exception ex) // cualquiera: sin capturar cerraría la app en mitad de una actividad
         {
             Emit(new { id, ok = false, error = ex.Message });
         }
@@ -280,13 +273,8 @@ public sealed class AppService : IAsyncDisposable
             case "sync.upload":
                 _sync.Upload(Str(p, "activityId") ?? "", Str(p, "target") ?? "");
                 return SyncState();
-            case "sync.strava.manual":
-            {
-                string id = Str(p, "activityId") ?? "";
-                var e = _store.LoadHistory().FirstOrDefault(h => h.Id == id) ?? throw new ArgumentException("No existe esa actividad.");
-                _sync.OpenStravaManual(e);
-                return null;
-            }
+            case "sync.strava.manual": _sync.OpenStravaManual(Activity(p)); return null;
+            case "activity.share": _sync.Reveal(Activity(p)); return null;
             case "sim.rider":
                 await Ride().SetSimRiderAsync(p?["cadence"]?.GetValue<double>(), p?["freePower"]?.GetValue<double>());
                 return null;
@@ -318,6 +306,9 @@ public sealed class AppService : IAsyncDisposable
     private static Workout ReadWorkout(JsonNode? p) =>
         p?["workout"].Deserialize<Workout>(DataStore.Json) ?? throw new ArgumentException("Falta el entrenamiento.");
 
+    private HistoryEntry Activity(JsonNode? p) =>
+        _store.LoadHistory().FirstOrDefault(h => h.Id == Str(p, "activityId")) ?? throw new ArgumentException("No existe esa actividad.");
+
     private RideRunner Ride() => _ride ?? throw new InvalidOperationException("No hay ninguna actividad en curso.");
 
     private object State() => new
@@ -334,7 +325,7 @@ public sealed class AppService : IAsyncDisposable
         ble = Ble(),
         ant = Ant(),
         transports = Transports(),
-        rideSource = _ride is not null ? (_ride.IsSimulated ? "sim" : "real") : (_devices.HasDevices ? "real" : "sim"),
+        rideSource = RideSource,
         ride = _ride is null ? null : new { workoutId = _ride.WorkoutId, routeId = _rideRoute, last = _ride.Last },
         world = new { avatar = _world.Look, routeId = _world.RouteId },
         lastSummary = _lastSummary,
@@ -353,8 +344,11 @@ public sealed class AppService : IAsyncDisposable
         ble = Ble(),
         ant = Ant(),
         transports = Transports(),
-        rideSource = _ride is not null ? (_ride.IsSimulated ? "sim" : "real") : (_devices.HasDevices ? "real" : "sim"),
+        rideSource = RideSource,
     };
+
+    /// <summary>Con una actividad en curso, lo que usa; si no, lo que usará la próxima.</summary>
+    private string RideSource => (_ride is { } r ? !r.IsSimulated : _devices.HasDevices) ? "real" : "sim";
 
     private object Ant() => new
     {
@@ -373,26 +367,26 @@ public sealed class AppService : IAsyncDisposable
         found = _devices.Found(),
     };
 
-    private object[] Transports() =>
-    [
-        new
+    private IEnumerable<object> Transports()
+    {
+        if (_devices.HasAnt) yield return new
         {
-            id = "ant", name = "ANT+ (llave USB)",
+            id = "ant", name = "ANT+",
             status = _devices.Ant == AntStatus.Ready ? "ready" : _devices.Ant == AntStatus.Starting ? "pending" : "unavailable",
             note = _devices.Ant == AntStatus.Ready
-                ? "Transporte principal: rodillo por FE-C, potenciómetro y banda a la vez (hasta 8 canales)."
+                ? "Transporte principal: rodillo por FE-C, potenciómetro y banda a la vez."
                 : AntRadio.Message(_devices.Ant),
-        },
-        new
+        };
+        yield return new
         {
             id = "ble", name = "Bluetooth (BLE)",
             status = _devices.Radio == RadioStatus.Ready ? "ready" : "unavailable",
-            note = _devices.Radio == RadioStatus.Ready
-                ? "Reserva: rodillo por FE-C sobre BLE, potenciómetro por Cycling Power y banda por Heart Rate."
-                : DeviceManager.RadioMessage(_devices.Radio),
-        },
-        new { id = "sim", name = "Banco simulado", status = "ready", note = "Rodillo, potenciómetro y banda virtuales. Todo dato sale marcado como SIMULADO." },
-    ];
+            note = _devices.Radio != RadioStatus.Ready ? DeviceManager.RadioMessage(_devices.Radio)
+                : _devices.Ant == AntStatus.Ready ? "Reserva: rodillo por FE-C sobre BLE, potenciómetro por Cycling Power y banda por Heart Rate."
+                : "Rodillo por FE-C sobre BLE, potenciómetro por Cycling Power y banda por Heart Rate.",
+        };
+        yield return new { id = "sim", name = "Banco simulado", status = "ready", note = "Rodillo, potenciómetro y banda virtuales. Todo dato sale marcado como SIMULADO." };
+    }
 
     private static readonly Dictionary<DeviceKind, string[]> ProvidesText = new()
     {
@@ -406,9 +400,7 @@ public sealed class AppService : IAsyncDisposable
 
     private object[] DeviceList()
     {
-        // Con una actividad en curso: lo que usa la actividad. Si no, lo que usará la próxima.
-        bool real = _ride is not null ? !_ride.IsSimulated : _devices.HasDevices;
-        if (real)
+        if (RideSource == "real")
         {
             var roles = _ride?.Roles ?? _devices.PlanRoles();
             return _devices.Saved.Select(d =>
@@ -448,7 +440,14 @@ public sealed class AppService : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _life.Cancel();
-        if (_ride is not null) await _ride.DisposeAsync();
+        if (_ride is { } ride)
+        {
+            // Cerrar la app a media actividad la guarda, como si se hubiera terminado.
+            try { await ride.FinishAsync(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { } // nada grabado, o queda la última copia
+            await ride.DisposeAsync();
+            _ride = null;
+        }
         await _sync.DisposeAsync();
         await _devices.DisposeAsync();
     }

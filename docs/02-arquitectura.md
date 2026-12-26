@@ -120,7 +120,6 @@ interface IControllableTrainer : ISensor {
   TrainerCapabilities Capabilities { get; }  // ERG, SIM, resistencia; límites
   Task SetTargetPowerAsync(int watts, CancellationToken ct);
   Task SetSimulationAsync(SimParams p, CancellationToken ct); // pendiente, Crr, CdA, viento
-  Task SetResistanceAsync(double fraction, CancellationToken ct);
 }
 ```
 
@@ -233,3 +232,39 @@ Validación en tres niveles:
 `D:\…\IndoorCyclingPlatform\data` (configurable): `icp.db` (SQLite) y
 `activities\*.fit`. Tablas: `devices`, `role_assignments`, `settings`,
 `workouts`, `activities`, `activity_samples` (1 Hz), `laps`.
+
+## 11. Android y iOS
+
+Objetivo: la misma app en tablet y celular, sin mantener dos programas.
+
+| Criterio | A · Página web instalable (PWA) | B · Capacitor + núcleo en TypeScript | **C · .NET MAUI con la interfaz web dentro** | D · Dos apps nativas (.NET Android y .NET iOS) sin MAUI |
+|---|---|---|---|---|
+| Bluetooth en iPhone y iPad | No: Safari no tiene Web Bluetooth | Con un complemento | Con una biblioteca o CoreBluetooth | CoreBluetooth |
+| Núcleo C# (ERG, métricas, FIT, FE-C, rutas, subidas; ~6.900 líneas con 182 pruebas) | Reescribir | Reescribir | **Se reutiliza sin cambios** | Se reutiliza |
+| Interfaz y mundo 3D | Igual | Igual | **Igual** (`HybridWebView`) | Igual, con el puente hecho a mano dos veces |
+| Proyectos nuevos | 0 | 1 más un núcleo nuevo | **1** | 2 |
+
+**Decisión: C.** Lo que cambia por sistema es solo la carcasa: ventana web, radio
+Bluetooth (`IBleRadio` e `IGattLink`), almacén de claves (`ISecretStore`) y mantener
+la pantalla encendida.
+
+Hecho para Android en `src/ICP.Mobile` (detalle en `docs/05-modulos.md`). Falta iOS.
+
+`ICP.Host` e `ICP.Devices.Ble` compilan para `net10.0` además de para Windows; la
+radio WinRT solo entra en la versión de Windows. Comprobación:
+`dotnet build src/ICP.Host -f net10.0`.
+
+Límites y requisitos:
+
+- **Sensores por Bluetooth y, si el teléfono trae el chip, por ANT+.** La llave USB usa
+  libusb0, que es de Windows; en Android se usa la biblioteca oficial de ANT+
+  (`docs/05-modulos.md`). El iPhone no tiene ANT+. El X2 Max se controla por FE-C sobre BLE
+  (no tiene FTMS): conecta en Windows y en el celular.
+- **iPhone y iPad no dan la MAC** del aparato, sino un identificador propio. El
+  adaptador de iOS tendrá que guardar la equivalencia con la dirección que usa el núcleo.
+- **Compilar para iOS exige una Mac con Xcode** (propia o de un servicio de
+  integración). Con un Apple ID gratuito, la app instalada caduca a los 7 días; para
+  que dure o se publique hace falta la cuenta de desarrollador de pago.
+- **Compilar para Android** necesita JDK 21, el SDK de Android y la carga de trabajo
+  `maui-android`: ~1,5 GB de descarga. Con emulador, ~2,4 GB más. El emulador no
+  tiene Bluetooth real: los sensores se prueban en un aparato.

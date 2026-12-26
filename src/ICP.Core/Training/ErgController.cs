@@ -19,7 +19,6 @@ public sealed class ErgController
     private double _lowCadSecs, _sprintSecs, _steadySecs, _secsSinceTargetChange;
     private double? _lastTarget;
 
-    public bool PowerMatch { get; set; } = true;
     public double MaxCorrection { get; init; } = 0.15;
     public double IntegralGainPerSecond { get; init; } = 0.05;
     public double FreezeAfterTargetChangeSeconds { get; init; } = 5;
@@ -78,7 +77,7 @@ public sealed class ErgController
 
         if (Mode == ErgMode.Suspended) return new ErgDecision(ErgMode.Suspended, null, _correction, notice);
 
-        bool canIntegrate = PowerMatch && !sourceIsTrainer && measuredPower10s is not null
+        bool canIntegrate = !sourceIsTrainer && measuredPower10s is not null
             && _secsSinceTargetChange >= FreezeAfterTargetChangeSeconds
             && cadence is { } c3 && c3 >= FreezeCadenceRpm;
         if (canIntegrate)
@@ -86,9 +85,7 @@ public sealed class ErgController
             double error = (t - measuredPower10s!.Value) / t;
             _correction = Math.Clamp(_correction + IntegralGainPerSecond * error * dt, -MaxCorrection, MaxCorrection);
         }
-        double command = sourceIsTrainer || !PowerMatch ? t : t * (1 + _correction);
+        double command = sourceIsTrainer ? t : t * (1 + _correction);
         return new ErgDecision(ErgMode.Erg, Math.Round(command), _correction, notice);
     }
-
-    public void ResetCorrection() => _correction = 0;
 }

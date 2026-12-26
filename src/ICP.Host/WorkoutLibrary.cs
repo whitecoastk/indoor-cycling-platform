@@ -37,12 +37,14 @@ public sealed class WorkoutLibrary(DataStore store)
                 string text = File.ReadAllText(file);
                 var w = ext == ".zwo" ? ZwoImporter.Parse(text)
                     : JsonSerializer.Deserialize<Workout>(text, DataStore.Json) ?? throw new FormatException("vacío");
+                if (string.IsNullOrWhiteSpace(w.Name)) w = w with { Name = "New Workout" };
+                if (ext == ".json" && Validate(w) is { } problem) throw new FormatException(problem);
                 // Zwift guarda muchos .zwo con el nombre genérico «New Workout»: se añade el archivo y la duración para distinguirlos.
-                if (string.IsNullOrWhiteSpace(w.Name) || w.Name.Equals("New Workout", StringComparison.OrdinalIgnoreCase))
+                if (w.Name.Equals("New Workout", StringComparison.OrdinalIgnoreCase))
                     w = w with { Name = $"{Path.GetFileNameWithoutExtension(file).Replace('_', ' ')} · {Math.Round(w.TotalSeconds / 60.0)} min" };
                 _items["user:" + Path.GetFileName(file)] = (w, ext == ".zwo" ? "zwo" : "user");
             }
-            catch (Exception ex) when (ex is FormatException or JsonException or System.Xml.XmlException or ArgumentException)
+            catch (Exception ex) when (ex is FormatException or JsonException or System.Xml.XmlException or ArgumentException or IOException or UnauthorizedAccessException)
             {
                 _errors.Add($"{Path.GetFileName(file)}: {ex.Message}");
             }
@@ -63,13 +65,13 @@ public sealed class WorkoutLibrary(DataStore store)
     {
         if (string.IsNullOrWhiteSpace(w.Name)) return "Ponle un nombre al entrenamiento.";
         if (w.Name.Length > 80) return "El nombre es demasiado largo (máximo 80 caracteres).";
-        if (w.Items is null || w.Items.Count == 0) return "Añade al menos un bloque.";
+        if (w.Items is not { Count: > 0 }) return "Añade al menos un bloque.";
         foreach (var item in w.Items)
         {
             if (item is RepeatBlock r)
             {
                 if (r.Count is < 1 or > 50) return "Las repeticiones van de 1 a 50.";
-                if (r.Steps is null || r.Steps.Count == 0) return "Un bloque de repeticiones está vacío.";
+                if (r.Steps is not { Count: > 0 }) return "Un bloque de repeticiones está vacío.";
                 foreach (var s in r.Steps) if (CheckStep(s) is { } e) return e;
             }
             else if (item is WorkoutStep s && CheckStep(s) is { } e) return e;

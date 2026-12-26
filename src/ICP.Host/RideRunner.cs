@@ -56,7 +56,6 @@ public sealed class RideRunner : IAsyncDisposable
     private readonly SimulatedRig? _rig;
     private readonly RideController _ride;
     private string? _pendingNotice;
-    private readonly WorkoutEngine? _engine;
     private readonly double _timeScale;
     private DateTimeOffset _now;
     private Task? _loop;
@@ -73,12 +72,11 @@ public sealed class RideRunner : IAsyncDisposable
         var roles = sources.Roles;
         Roles = roles;
 
-        var session = new ActivitySession(profile.FtpW, profile.ZonesForEngine);
+        var session = new ActivitySession(profile.FtpW);
         var physics = new BikePhysics { TotalMassKg = profile.WeightKg + profile.BikeWeightKg };
         _ride = new RideController(roles, session, sources.Trainer, workout,
             workout is null ? RideMode.Sim : RideMode.Erg, physics);
-        if (workout is not null) _engine = new WorkoutEngine(workout);
-        else session.WorkoutName = "Paseo libre";
+        if (workout is null) session.WorkoutName = "Paseo libre";
         foreach (var s in sources.Sensors)
         {
             if (_rig is not null) s.ConnectAsync(default).Wait(); // los reales ya los mantiene conectados DeviceManager
@@ -104,7 +102,7 @@ public sealed class RideRunner : IAsyncDisposable
         _pendingNotice = st switch
         {
             ConnectionState.Lost => $"{who}: señal perdida, reconectando…",
-            ConnectionState.Connected => $"{who} conectado",
+            ConnectionState.Connected => $"{who}: señal recuperada",
             _ => _pendingNotice,
         };
     }
@@ -117,7 +115,6 @@ public sealed class RideRunner : IAsyncDisposable
     public SessionState State => _ride.Session.State;
 
     public event Action<RideTick>? Ticked;
-    public event Action<RideSummary>? Finished;
 
     public void Start()
     {
@@ -135,33 +132,59 @@ public sealed class RideRunner : IAsyncDisposable
         {
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
-                RideTick tick;
-                await _gate.WaitAsync(_cts.Token);
-                try
-                {
-                    if (_ride.Session.State == SessionState.Finished) return;
-                    if (_rig is not null)
-                    {
-                        _now = _now.AddSeconds(1);
-                        _rig.Advance(_now);
-                    }
-                    else _now = DateTimeOffset.Now;
-                    var st = await _ride.TickAsync(_now, _cts.Token);
-                    tick = Build(st);
-                    Last = tick;
-                }
-                finally { _gate.Release(); }
-                Ticked?.Invoke(tick);
+                try { await StepAsync(); }
+                // Un fallo suelto (disco lleno al hacer la copia, la interfaz…) no para la grabación.
+                catch (Exception ex) when (ex is not OperationCanceledException) { _pendingNotice = ex.Message; }
             }
         }
         catch (OperationCanceledException) { }
     }
 
+    private async Task StepAsync()
+    {
+        RideTick tick;
+        ActivityData? copy = null;
+        await _gate.WaitAsync(_cts.Token);
+        try
+        {
+            if (_ride.Session.State == SessionState.Finished) return;
+            if (_rig is not null)
+            {
+                _now = _now.AddSeconds(1);
+                _rig.Advance(_now);
+            }
+            else _now = DateTimeOffset.Now;
+            var st = await _ride.TickAsync(_now, _cts.Token);
+            tick = Build(st);
+            Last = tick;
+            if (tick.Elapsed >= _backedUpAt + BackupSeconds)
+            {
+                _backedUpAt = tick.Elapsed;
+                copy = _ride.Session.Snapshot(_now);
+            }
+        }
+        finally { _gate.Release(); }
+        Ticked?.Invoke(tick);
+        if (copy is not null)
+        {
+            _backup = Save(copy).Entry;
+            _store.SaveRideBackup(_backup);
+        }
+    }
+
+    /// <summary>
+    /// Cada minuto grabado se guarda una copia completa de la actividad: si la app muere (corte de luz,
+    /// el teléfono la cierra…) se recupera al volver a abrir y se pierde, como mucho, ese minuto.
+    /// </summary>
+    private const int BackupSeconds = 60;
+    private int _backedUpAt;
+    private HistoryEntry? _backup;
+
     private RideTick Build(RideStatus st)
     {
         var m = st.Metrics;
         var pos = st.Workout;
-        bool done = _engine is not null && pos is { Finished: true };
+        bool done = pos is { Finished: true };
         string? notice = st.Notice ?? Interlocked.Exchange(ref _pendingNotice, null);
         if (done && !_workoutDoneAnnounced)
         {
@@ -188,7 +211,7 @@ public sealed class RideRunner : IAsyncDisposable
             m.HeartRate, zone, m.Cadence,
             m.SpeedMps * 3.6, m.DistanceM / 1000, m.AvgPower, m.NormalizedPower, m.IntensityFactor, m.Tss,
             m.WorkKj, m.Kcal, m.AvgHeartRate,
-            step, next, _engine is null ? null : Math.Min(m.RecordedSeconds, _engine.TotalSeconds), _engine?.TotalSeconds, done,
+            step, next, _ride.Workout is { } w ? Math.Min(m.RecordedSeconds, w.TotalSeconds) : null, _ride.Workout?.TotalSeconds, done,
             st.Erg.Mode.ToString().ToLowerInvariant(), st.CommandedWatts, _ride.Erg.Correction, st.GradePercent, notice, _ride.DraftFactor);
     }
 
@@ -230,15 +253,26 @@ public sealed class RideRunner : IAsyncDisposable
         if (freePower is { } f) _rig.RiderFreePower = Math.Clamp(f, 0, 1500);
     });
 
+    private ActivityData? _finished; // si guardar falla (disco lleno, archivo ocupado), se puede volver a intentar
+
     public async Task<RideSummary> FinishAsync()
     {
-        ActivityData data;
         await _gate.WaitAsync();
-        try { data = _ride.Session.Finish(_now.AddSeconds(1)); }
+        try
+        {
+            if (_ride.Session.Records.Count == 0) throw new InvalidOperationException("Todavía no hay nada grabado. Si no quieres seguir, descarta la actividad.");
+            _finished ??= _ride.Session.Finish(_now.AddSeconds(1));
+        }
         finally { _gate.Release(); }
-        _cts.Cancel();
-        await ReleaseAsync();
+        await StopAsync(); // también espera a que acabe la copia en curso: escribe el mismo archivo
+        var summary = Save(_finished);
+        _store.AddHistory(summary.Entry);
+        _store.DeleteRideBackup();
+        return summary;
+    }
 
+    private RideSummary Save(ActivityData data)
+    {
         string id = data.StartTime.ToLocalTime().ToString("yyyyMMdd-HHmmss");
         string fit = Path.Combine(_store.ActivitiesDir, $"{id}{(data.ContainsSimulatedData ? "-SIMULADO" : "")}.fit");
         FitActivityWriter.WriteFile(data, fit);
@@ -246,25 +280,24 @@ public sealed class RideRunner : IAsyncDisposable
         var s = data.Summary;
         var entry = new HistoryEntry(id, data.WorkoutName ?? "Actividad", data.StartTime, (int)data.TimerSeconds, s.DistanceM,
             s.AvgPower, s.NormalizedPower, s.Tss, s.AvgHeartRate, s.Kcal, fit, data.ContainsSimulatedData, check.IsValid);
-        _store.AddHistory(entry);
-        var summary = new RideSummary(entry, check.Problems, data.Laps.Count);
-        Finished?.Invoke(summary);
-        return summary;
+        return new RideSummary(entry, check.Problems, data.Laps.Count);
     }
 
     /// <summary>Descarta la actividad sin guardar nada.</summary>
     public async Task DiscardAsync()
     {
-        _cts.Cancel();
-        if (_loop is not null) await _loop;
-        await ReleaseAsync();
+        await StopAsync();
+        if (_backup is not null) File.Delete(_backup.FitPath);
+        _store.DeleteRideBackup();
     }
 
     private bool _released;
 
-    /// <summary>Suelta los sensores (siguen conectados para la próxima vez) y deja el rodillo en llano.</summary>
-    private async Task ReleaseAsync()
+    /// <summary>Para el bucle, suelta los sensores (siguen conectados para la próxima vez) y deja el rodillo en llano.</summary>
+    private async Task StopAsync()
     {
+        _cts.Cancel();
+        if (_loop is not null) await _loop;
         if (_released) return;
         _released = true;
         foreach (var s in _src.Sensors)
@@ -275,10 +308,5 @@ public sealed class RideRunner : IAsyncDisposable
         if (_src.Trainer is { } t) try { await t.SetSimulationAsync(new SimParams(0), default); } catch (Exception) { }
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        _cts.Cancel();
-        if (_loop is not null) try { await _loop; } catch (OperationCanceledException) { }
-        await ReleaseAsync();
-    }
+    public async ValueTask DisposeAsync() => await StopAsync();
 }

@@ -16,7 +16,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>IndoorCyclingPlatform</AssemblyName>
     <Product>Indoor Cycling Platform</Product>
-    <Version>0.3.1</Version>
+    <Version>0.4.0</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
 

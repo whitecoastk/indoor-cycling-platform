@@ -79,7 +79,7 @@ export interface FoundDevice {
 export interface AntInfo {
   /** La app trae el adaptador ANT+ (siempre en la app de escritorio). */
   available: boolean;
-  status: 'starting' | 'nodriver' | 'nostick' | 'inuse' | 'nokey' | 'ready';
+  status: 'starting' | 'nodriver' | 'nostick' | 'inuse' | 'nokey' | 'ready' | 'unsupported' | 'noservice' | 'noradio';
   message: string;
   hasKey: boolean;
 }

@@ -10,3 +10,6 @@ config/ant-network-key.txt
 publicado/
 # *.fit también tapaba la carpeta del proyecto ICP.Fit (Windows no distingue mayúsculas)
 !src/ICP.Fit/
+config/android.keystore
+# Biblioteca de ANT+ para Android: código cerrado, se descarga aparte
+src/ICP.Mobile/libs/

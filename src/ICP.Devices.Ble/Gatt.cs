@@ -6,11 +6,11 @@ namespace ICP.Devices.Ble;
 /// <summary>Un anuncio BLE recibido durante la búsqueda.</summary>
 public sealed record BleAdvertisement(ulong Address, string? Name, IReadOnlyList<Guid> Services, short Rssi, DateTimeOffset At);
 
-public enum RadioStatus { Ready, Off, NoAdapter, NoLowEnergy, Unknown }
+public enum RadioStatus { Ready, Off, NoAdapter, NoLowEnergy, Denied, Unknown }
 
 /// <summary>
 /// Conexión GATT con un dispositivo. Separa la lógica de los sensores (que se prueba con
-/// conexiones falsas) de la pila Bluetooth de Windows (<see cref="WinRt.WinRtGattLink"/>).
+/// conexiones falsas) de la pila Bluetooth de cada sistema (Windows: WinRtGattLink; teléfono: PhoneGattLink).
 /// </summary>
 public interface IGattLink : IAsyncDisposable
 {
@@ -29,7 +29,7 @@ public interface IGattLink : IAsyncDisposable
     event Action? Lost;
 }
 
-/// <summary>Radio Bluetooth del PC: búsqueda de anuncios y creación de conexiones.</summary>
+/// <summary>Radio Bluetooth del equipo: búsqueda de anuncios y creación de conexiones.</summary>
 public interface IBleRadio
 {
     Task<RadioStatus> GetStatusAsync();

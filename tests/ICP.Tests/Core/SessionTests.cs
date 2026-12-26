@@ -25,6 +25,25 @@ public class SessionTests
     }
 
     [Fact]
+    public void Copia_NoCambiaLaSesion()
+    {
+        var s = new ActivitySession(250);
+        s.Start(T0);
+        for (int i = 1; i <= 10; i++) s.Tick(Tick(i, 200));
+        var copy = s.Snapshot(T0.AddSeconds(10));
+        Assert.Single(copy.Laps);
+        Assert.Equal(2, copy.TimerEvents.Count); // inicio y fin: la copia es una actividad completa
+        Assert.Equal(SessionState.Recording, s.State);
+
+        s.Tick(Tick(11, 200));
+        var a = s.Finish(T0.AddSeconds(12));
+        Assert.Equal(10, copy.Records.Count);
+        Assert.Equal(11, a.Records.Count);
+        Assert.Single(a.Laps);
+        Assert.Equal(2, a.TimerEvents.Count);
+    }
+
+    [Fact]
     public void Autopausa_YReanudacion()
     {
         var s = new ActivitySession(250);

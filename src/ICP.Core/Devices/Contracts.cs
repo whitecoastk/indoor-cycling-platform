@@ -47,12 +47,11 @@ public sealed record TrainerCapabilities(bool Erg, bool Simulation, bool BasicRe
 /// <param name="Drafting">Factor de rebufo de FE-C (página 50): 1 = viento de cara completo, 0,7 = 30 % menos resistencia del aire.</param>
 public sealed record SimParams(double GradePercent, double Crr = 0.004, double CwKgPerM = 0.51, double WindKmh = 0, double Drafting = 1);
 
-/// <summary>Rodillo capaz de recibir órdenes (ERG, SIM, resistencia).</summary>
+/// <summary>Rodillo capaz de recibir órdenes (ERG o SIM).</summary>
 public interface IControllableTrainer : ISensor
 {
     TrainerCapabilities? Capabilities { get; }
     Task SetTargetPowerAsync(double watts, CancellationToken ct);
     Task SetSimulationAsync(SimParams parameters, CancellationToken ct);
-    Task SetResistanceAsync(double fraction, CancellationToken ct);
     Task SetRiderAsync(double riderKg, double bikeKg, CancellationToken ct);
 }
